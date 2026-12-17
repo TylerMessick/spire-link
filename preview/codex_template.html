@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spire Link codex</title>
+<meta name="claude:search" content="Codex for the Spire Link Minecraft mod: a dark page with a live 3D viewer of its ten weapons and its two floor bosses, animated through their attacks. Below are the twenty floors, the sword skills, parry and roll rules, mini-bosses, hordes and controls.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080b12;--ink:#e6eef8;--dim:#9aa8bc;--cyan:#8fe3ff;--soul:#7dffb0;--fire:#ff7a2a;--panel:#101724}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Chakra Petch',sans-serif;margin:0;line-height:1.05}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<style>
+header{padding:22px clamp(16px,4vw,40px) 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;max-width:1280px;margin:auto}
+header h1{font-size:clamp(32px,5vw,48px);color:var(--cyan)}
+header p{margin:6px 0 0;color:var(--dim);max-width:60ch}
+#tabs{display:flex;gap:8px;flex-wrap:wrap}
+#tabs button{font:600 15px 'Chakra Petch';background:var(--panel);color:var(--ink);border:1px solid #23324a;border-radius:22px;padding:10px 18px;min-height:44px;cursor:pointer}
+#tabs button[aria-pressed=true]{background:var(--cyan);color:#06101a;border-color:var(--cyan)}
+#stage{position:relative;height:min(62vh,620px);max-width:1280px;margin:8px auto 0;border-radius:14px;overflow:hidden;background:#05070c}
+#stage canvas{display:block;width:100%;height:100%}
+#cap{position:absolute;left:16px;bottom:12px;right:16px;color:var(--dim);font-size:14px}
+#cap b{color:var(--ink);font-family:'Chakra Petch';font-size:18px;display:block}
+</style>
+<header><div><h1>Spire Link</h1><p>Twenty floating floors, two guardians, ten blades. If you die inside the Spire, your avatar shatters for good.</p></div>
+<div id="tabs" role="group" aria-label="Viewer"><button data-v="weapons" aria-pressed="true">Armoury</button><button data-v="kaos" aria-pressed="false">Kaos · Floor 10</button><button data-v="rhazul" aria-pressed="false">Rhazul · Floor 20</button></div></header>
+<div id="stage"><div id="cap"></div></div>
+<style>
+main{max-width:1280px;margin:auto;padding:24px clamp(16px,4vw,40px) 60px;display:grid;gap:28px}
+section{background:var(--panel);border-radius:14px;padding:22px}
+section h2{font-size:26px;margin-bottom:12px}
+.floors{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.floors div{border-radius:8px;padding:8px;font-size:13px;color:#06101a;font-weight:600}
+.floors div.b{outline:2px solid #ff5060;outline-offset:-2px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+ul{margin:0;padding-left:18px}li{margin:4px 0}
+.k{display:inline-block;background:#1c2a40;border-radius:6px;padding:1px 8px;font:600 14px 'Chakra Petch';color:var(--cyan)}
+.amber{color:#ffb040}.red{color:#ff5a6a}
+</style>
+<main>
+<section><h2>The climb</h2><div class="floors" id="floors"></div>
+<p style="color:var(--dim);font-size:14px;margin:12px 0 0">Every floor: a safe town with its waycrystal, an open field, a labyrinth and a guardian's chamber. A red outline marks a main boss. The gate above floor 20 is sealed for now.</p></section>
+<section class="cols">
+<div><h2>Sword skills</h2><ul id="skills"></ul></div>
+<div><h2>Fighting</h2><ul>
+<li><span class="k">R</span> <span class="k">G</span> <span class="k">V</span> skills: the blade gathers light, the strikes take over your body, then a short freeze leaves you open. Blades glow only while a skill runs.</li>
+<li><span class="k">Right-click</span> with a weapon: parry. A short window that cancels the hit, staggers the attacker and deflects arrows. Bare hands can't parry.</li>
+<li><span class="k">Left Alt</span> + a direction: roll with i-frames.</li>
+<li><span class="amber">Amber</span> zones can be parried. <span class="red">Red</span> zones can't: slams, roars, fire breath, eruptions and explosions. Roll or get clear.</li>
+<li><span class="k">M</span>: link menu. In third person your character swipes it open in the air; in first person it opens at once.</li></ul></div>
+<div><h2>Threats</h2><ul>
+<li><b>Mini-bosses</b> guard the other chambers: Thornback Brute, Sandfang Matriarch, Gloamblade Duelist, Frostbound Marksman and Cinderskull Executioner. Rarer ones roam the fields.</li>
+<li><b>Hordes</b>: a horn, then three waves converge. Clear them for experience and crystals.</li>
+<li><b>Labyrinth nests</b>: packs of three, tougher than the field.</li>
+<li><b>Last Attack Bonus</b>: whoever lands the killing blow on a guardian takes a rare weapon.</li></ul></div>
+</section>
+</main>
+<script>/*DATA*/</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+const TEX = window.TEX;
+/*LIBS*/
+{
+const stage = document.getElementById('stage'), cap = document.getElementById('cap');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x05070c); scene.fog = new THREE.Fog(0x05070c, 18, 40);
+const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+scene.add(new THREE.HemisphereLight(0xc8d8f0, 0x202028, 1.1));
+const key = new THREE.DirectionalLight(0xfff2e0, 2.3); key.position.set(-6, 10, 8); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, {left:-14,right:14,top:12,bottom:-4}); scene.add(key);
+const rim = new THREE.DirectionalLight(0x8fe3ff, 1.3); rim.position.set(4, 4, -8); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshStandardMaterial({color:0x121722, roughness:0.9}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(800, 400), 0.6, 0.5, 0.82); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+let view = null, group = new THREE.Group(); scene.add(group);
+const wmat = geoMaterial(TEX.atlas, TEX.atlas_glow); wmat.emissiveIntensity = 0;
+const NAMES = {novice_blade:'Novice Blade',frostline_sword:'Frostline Sword',umbral_longsword:'Umbral Longsword',gale_rapier:'Gale Rapier',starthorn_rapier:'Starthorn Rapier',ember_katana:'Ember Katana',titans_cleaver:"Titan's Cleaver",sunforge_claymore:'Sunforge Claymore',viper_kris:'Viper Kris',skyreach_spear:'Skyreach Spear'};
+const KMOVES = [[0,'Idle'],[1,'Cleave'],[2,'Slam'],[3,'Charge'],[4,'Roar'],[5,'Frenzy']];
+const RMOVES = [[0,'Idle',60],[1,'Stomp',36],[2,'Charge',34],[3,'Fire breath',44],[4,'Tail whip',26],[5,'Eruption',40]];
+let items = [];
+function show(v) {
+  view = v; group.clear(); items = [];
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  if (v === 'weapons') {
+    Object.keys(WEAPONS).forEach((id, i) => {
+      const w = WEAPONS[id], m = buildGeo(w.geo, wmat);
+      m.userData.bones.root.rotation.set(0, 0, 0);
+      const h = new THREE.Group(); h.add(m);
+      h.scale.setScalar(Math.min(1.25, 2.4 / (w.len / 16)));
+      h.position.set((i - 4.5) * 1.05, 0.9, 0); group.add(h); items.push({h, id, i});
+    });
+    cam.position.set(0, 2.4, 9.5); cam.lookAt(0, 1.6, 0);
+    cap.innerHTML = '<b>Armoury</b>Ten GeckoLib weapons. Every blade glows only while it performs a sword skill: watch them pulse in turn.';
+  } else if (v === 'kaos') {
+    KMOVES.forEach(([mv, l], i) => { const k = buildKaos(KAOS, 'gloamspire'); k.position.set((i - 2.5) * 4.2, 0, i % 2 ? -1.4 : 0); group.add(k); items.push({h:k, mv, i}); });
+    cam.position.set(0, 4, 21); cam.lookAt(0, 2.8, 0);
+    cap.innerHTML = '<b>Kaos, the Undead Ruler · Floor 10</b>' + KMOVES.map(m => m[1]).join(' · ') + '. Four health stacks; each lost stack makes him roar, and the last one sends him into a frenzy.';
+  } else {
+    RMOVES.forEach(([mv, l], i) => { const r = buildRhazul(RHAZUL); r.position.set((i % 3 - 1) * 8, 0, i < 3 ? -4 : 3); group.add(r); items.push({h:r, mv, i, len: RMOVES[i][2]}); });
+    cam.position.set(0, 9, 30); cam.lookAt(0, 2, 0);
+    cap.innerHTML = '<b>Rhazul, the Ashen Behemoth · Floor 20</b>' + RMOVES.map(m => m[1]).join(' · ') + '. Parry his charge to stop him dead; roll out of the rest.';
+  }
+}
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); });
+function size() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const ro = new ResizeObserver(size); ro.observe(stage); size();
+show('weapons');
+const t0 = performance.now();
+function frame() {
+  const t = (performance.now() - t0) / 1000;
+  if (view === 'weapons') {
+    const lit = Math.floor(t / 1.6) % items.length;
+    wmat.emissiveIntensity = 0;
+    items.forEach(({h, i}) => { h.rotation.y = 0.5 + Math.sin(t * 0.7 + i) * 0.5; h.position.y = 0.9 + (i === lit ? 0.15 : 0); });
+    wmat.emissiveIntensity = 1.5 + Math.sin(t * 6) * 0.3;
+    items.forEach(({h, i}) => h.traverse(o => { if (o.isMesh) o.material = i === lit ? wmat : (o.userData.dim ||= (() => { const d = wmat.clone(); d.emissiveIntensity = 0; return d; })()); }));
+  } else if (view === 'kaos') {
+    items.forEach(({h, mv, i}) => { kaosPose(h, {t: t * 20 + i * 9, move: mv, mt: mv ? (t * 20 + i * 5) % LEN[mv] : 0, walk: 0, walkAmt: 0, enraged: mv === 5}); h.rotation.y = -0.3 + (i - 2.5) * 0.1; });
+  } else {
+    items.forEach(({h, mv, i, len}) => { rhazulPose(h, {t: t * 20 + i * 9, move: mv, mt: (t * 20 + i * 7) % len}); h.rotation.y = -0.6 + i * 0.2; });
+  }
+  composer.render();
+  requestAnimationFrame(frame);
+}
+frame();
+const fl = document.getElementById('floors');
+const TH = [[4,'Verdant Reach','#7bd66a'],[7,'Dunescar Ruins','#e8c46a'],[10,'Gloamspire','#c58bff'],[14,'Rimefrost Hollow','#9fdcff'],[20,'Cinderdeep','#ff7a3a']];
+const MINI = {'Verdant Reach':'Thornback Brute','Dunescar Ruins':'Sandfang Matriarch','Gloamspire':'Gloamblade Duelist','Rimefrost Hollow':'Frostbound Marksman','Cinderdeep':'Cinderskull Executioner'};
+fl.innerHTML = Array.from({length:20}, (_, i) => { const f = i + 1, th = TH.find(x => f <= x[0]); const boss = f === 10 ? 'Kaos' : f === 20 ? 'Rhazul' : MINI[th[1]];
+  return `<div class="${f % 10 ? '' : 'b'}" style="background:${th[2]}">F${f}<br><span style="font-weight:400">${th[1]}</span><br>${boss}</div>`; }).join('');
+const SK = [['One-handed','Rising Arc · Cross Bloom · Comet Lunge · Ninefold Gale'],['Rapier','Needle Step · Star Pin · Flash Riposte'],['Katana','Iai Crescent · Severing Moon · Hollow Step'],['Greatsword','Cleaver Drop · Whirlwind Mill · Earthsplitter'],['Dagger','Viper Fang · Shadow Weave'],['Spear','Pierce Line · Skyhook Vault · Hundred Rain']];
+document.getElementById('skills').innerHTML = SK.map(s => `<li><b>${s[0]}</b>: ${s[1]}</li>`).join('');
+}
+</script>
+</body></html>

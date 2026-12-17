@@ -19,7 +19,13 @@ public final class BeastLayers {
     public static final List<String> PART_NAMES = List.of("antenna_l", "antenna_r", "arm2_l", "arm2_r", "arm_extra", "arm_l", "arm_r", "back_rock", "blade", "body", "boulder_l", "boulder_r", "claw_l", "claw_r", "core", "crest", "ear_l", "ear_r", "fist_l", "fist_r", "head", "horn_l", "horn_r", "hump", "jaw", "leg_bl", "leg_br", "leg_fl", "leg_fr", "leg_l", "leg_ml", "leg_mr", "leg_r", "lump", "orb_0", "orb_1", "orb_2", "orb_3", "petal_0", "petal_1", "petal_2", "petal_3", "plate_l", "plate_r", "ruff", "spikes", "tail", "talon_l", "talon_r", "tendril_a", "tendril_b", "tendril_c", "tendril_d", "tendril_e", "tendril_f", "tongue", "trunk", "trunk_tip", "tusk_l", "tusk_r", "wing_l", "wing_r");
 
     public static final Map<String, Supplier<LayerDefinition>> BY_ID = Map.ofEntries(
-            Map.entry("gnat_swarmer", BeastLayers::gnat_swarmer),\n            Map.entry("hollow_crawler", BeastLayers::hollow_crawler),\n            Map.entry("pale_lurker", BeastLayers::pale_lurker),\n            Map.entry("rotmaw", BeastLayers::rotmaw),\n            Map.entry("bone_hound", BeastLayers::bone_hound),\n            Map.entry("weeping_hulk", BeastLayers::weeping_hulk),\n            Map.entry("gazer_cluster", BeastLayers::gazer_cluster)
+            Map.entry("gnat_swarmer", BeastLayers::gnat_swarmer),
+            Map.entry("hollow_crawler", BeastLayers::hollow_crawler),
+            Map.entry("pale_lurker", BeastLayers::pale_lurker),
+            Map.entry("rotmaw", BeastLayers::rotmaw),
+            Map.entry("bone_hound", BeastLayers::bone_hound),
+            Map.entry("weeping_hulk", BeastLayers::weeping_hulk),
+            Map.entry("gazer_cluster", BeastLayers::gazer_cluster)
     );
 
     public static LayerDefinition gnat_swarmer() {

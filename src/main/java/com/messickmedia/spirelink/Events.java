@@ -110,6 +110,10 @@ public final class Events {
         if (d.shattered && Config.permadeath()) {
             if (Config.kick()) p.connection.disconnect(Component.translatable("message.spirelink.shattered_kick"));
             else p.setGameMode(GameType.SPECTATOR);
+        } else if (d.linked && d.floor >= 1 && p.getRespawnPosition() != null && p.getRespawnDimension() == SpireLink.SPIRE
+                && SpireLink.inSpire(p.level()) && Floors.floorAt(p.getRespawnPosition().getX()) == d.floor) {
+            // you have a bed in this floor's settlement: wake at home
+            Net.sync(p);
         } else if (d.linked && d.floor >= 1) {
             // without permadeath you wake in the town of the floor you fell on
             int f = d.floor;
@@ -137,13 +141,44 @@ public final class Events {
         if (p.tickCount % 10 == 0 && !Party.members(p).isEmpty() && Party.members(p).size() > 1) Net.sync(p);
     }
 
+    /** Building in the Spire: allowed on town and settlement grounds (not the waycrystal), nowhere else. */
+    @SubscribeEvent
+    public static void onBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e) {
+        if (!(e.getPlayer() instanceof ServerPlayer p) || p.isCreative() || !SpireLink.inSpire(p.level())) return;
+        var b = e.getPos();
+        if (Floors.buildable(b.getX() + 0.5, b.getY(), b.getZ() + 0.5)) return;
+        e.setCanceled(true);
+        p.displayClientMessage(Component.translatable("message.spirelink.no_build").withStyle(ChatFormatting.RED), true);
+    }
+
+    @SubscribeEvent
+    public static void onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || p.isCreative() || !SpireLink.inSpire(p.level())) return;
+        var b = e.getPos();
+        if (Floors.buildable(b.getX() + 0.5, b.getY(), b.getZ() + 0.5)) return;
+        e.setCanceled(true);
+        p.displayClientMessage(Component.translatable("message.spirelink.no_build").withStyle(ChatFormatting.RED), true);
+    }
+
+    /** Buckets follow the same rule as blocks. */
+    @SubscribeEvent
+    public static void onBucket(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || p.isCreative() || !SpireLink.inSpire(p.level())) return;
+        var item = e.getItemStack().getItem();
+        if (!(item instanceof net.minecraft.world.item.BucketItem)) return;
+        var b = e.getPos().relative(e.getFace() == null ? net.minecraft.core.Direction.UP : e.getFace());
+        if (Floors.buildable(b.getX() + 0.5, b.getY(), b.getZ() + 0.5)) return;
+        e.setCanceled(true);
+        p.displayClientMessage(Component.translatable("message.spirelink.no_build").withStyle(ChatFormatting.RED), true);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onIncomingDamage(LivingIncomingDamageEvent e) {
         LivingEntity victim = e.getEntity();
         if (victim.level().isClientSide) return;
         if (victim instanceof ServerPlayer p) {
             int zone = SpireLink.inSpire(p.level()) ? Floors.zone(p.getX(), p.getY(), p.getZ()) : Floors.NONE;
-            if (zone == Floors.TOWN && !e.getSource().is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) { e.setCanceled(true); return; }
+            if (Floors.safe(zone) && !e.getSource().is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) { e.setCanceled(true); return; }
             if (Defense.onIncoming(p, e.getSource())) { e.setCanceled(true); return; }
             if (e.getSource().getEntity() instanceof LivingEntity attacker && Skills.riposte(p, attacker)) { e.setCanceled(true); return; }
         }
@@ -408,7 +443,7 @@ public final class Events {
     private static int where(ServerPlayer p) {
         if (!SpireLink.inSpire(p.level()) || Floors.floorAt(p.getX()) < 1) { p.sendSystemMessage(Component.translatable("message.spirelink.not_in_spire").withStyle(ChatFormatting.GRAY)); return 0; }
         int f = Floors.floorAt(p.getX());
-        String zone = switch (Floors.zone(p.getX(), p.getY(), p.getZ())) { case Floors.TOWN -> "town"; case Floors.LABYRINTH -> "labyrinth"; case Floors.CHAMBER -> "chamber"; default -> "field"; };
+        String zone = switch (Floors.zone(p.getX(), p.getY(), p.getZ())) { case Floors.TOWN -> "town"; case Floors.SETTLEMENT -> "settlement"; case Floors.LABYRINTH -> "labyrinth"; case Floors.CHAMBER -> "chamber"; default -> "field"; };
         p.sendSystemMessage(Component.translatable("message.spirelink.where", f, Component.translatable("theme.spirelink." + com.messickmedia.spirelink.world.Theme.of(f).id()),
                 Component.translatable("zone.spirelink." + zone), Spire.guardianName(f),
                 Component.translatable(SpireState.get(p.server).cleared.get(f) ? "message.spirelink.cleared_yes" : "message.spirelink.cleared_no")).withStyle(ChatFormatting.AQUA));
@@ -434,6 +469,8 @@ public final class Events {
 
     /** Server-side smoke test (CI runs the dev server with -Dspirelink.selftest=true). */
     static final class SelfTest {
+        /** One floor of each island shape and theme (ovals included), plus both boss floors. */
+        private static final int[] TEST_FLOORS = {1, 2, 3, 4, 6, 10, 16, 20};
         private static int stage = -1, wait, mapsDone;
         private static Kaos kaos;
 
@@ -447,13 +484,13 @@ public final class Events {
             ServerLevel lvl = Spire.level(server);
             if (lvl == null) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL no spire dimension"); stage = -1; return; }
             switch (stage) {
-                case 0 -> { for (int f = 1; f <= Floors.MAX; f++) Spire.requestBuild(server, f); stage = 1; }
+                case 0 -> { for (int f : TEST_FLOORS) Spire.requestBuild(server, f); stage = 1; }
                 case 1 -> {
                     boolean all = true;
-                    for (int f = 1; f <= Floors.MAX; f++) all &= Spire.isBuilt(server, f);
+                    for (int f : TEST_FLOORS) all &= Spire.isBuilt(server, f);
                     // draw one floor's map every 40 ticks so chunk loads and saves stay spread out
-                    if (all && mapsDone < Floors.MAX) {
-                        if (++wait % 40 == 0) MapExport.write(lvl, ++mapsDone);
+                    if (all && mapsDone < TEST_FLOORS.length) {
+                        if (++wait % 40 == 0) MapExport.write(lvl, TEST_FLOORS[mapsDone++]);
                     } else if (all) {
                         var town1 = Floors.town(1);
                         int folk = lvl.getEntitiesOfClass(com.messickmedia.spirelink.entity.Folk.class, new net.minecraft.world.phys.AABB(town1.x - 60, town1.y - 20, town1.z - 60, town1.x + 60, town1.y + 20, town1.z + 60)).size();

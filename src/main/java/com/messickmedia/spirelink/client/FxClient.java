@@ -84,8 +84,10 @@ public final class FxClient {
             }
             case Fx.CHARGE -> {
                 int id = (int) f[0];
-                ClientState.skillGlow(id, (int) f[1], f.length > 2 ? (int) f[2] : 0);
-                if (f[1] > 0) { e.life = f[1]; break; }
+                int b = f.length > 2 ? (int) f[2] : 0;
+                if (f[1] > 0) { ClientState.chargeStart(id, (int) f[1], b); e.life = b > 0 ? b : f[1]; break; }
+                ClientState.chargeFire(id, b);
+                for (E o : EFFECTS) if (o.kind == Fx.CHARGE && (int) o.f[0] == id) o.age = o.life;   // stop the gathering motes
                 return;
             }
             default -> { return; }

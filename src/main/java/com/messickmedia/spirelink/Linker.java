@@ -24,7 +24,11 @@ public class Linker implements INBTSerializable<CompoundTag> {
     // live, not saved
     public final int[] cooldown = new int[3];
     public final int[] cooldownMax = new int[3];
-    public int chargeTicks, chargeSlot = -1, freezeTicks, counterTicks;
+    /** chargeTicks counts up while a sword skill is held; chargeMin is the skill's own wind-up. */
+    public int chargeTicks, chargeSlot = -1, chargeMin, freezeTicks, counterTicks;
+    public boolean chargeHeld;
+    /** Damage multiplier of the skill being performed: 1 at a tap, up to 3 after a full 30-second hold. */
+    public float chargeMult = 1;
     public int parryTicks, parryCooldown, rollTicks, rollCooldown;
     public int zone = -1, floor;
     public String activeSkill = "";
@@ -36,7 +40,7 @@ public class Linker implements INBTSerializable<CompoundTag> {
     public void resetLive() {
         java.util.Arrays.fill(cooldown, 0);
         java.util.Arrays.fill(cooldownMax, 0);
-        chargeTicks = 0; chargeSlot = -1; freezeTicks = 0; counterTicks = 0; parryTicks = 0; parryCooldown = 0; rollTicks = 0; rollCooldown = 0; zone = -1; activeSkill = "";
+        chargeTicks = 0; chargeSlot = -1; chargeMin = 0; chargeHeld = false; chargeMult = 1; freezeTicks = 0; counterTicks = 0; parryTicks = 0; parryCooldown = 0; rollTicks = 0; rollCooldown = 0; zone = -1; activeSkill = "";
     }
 
     public ResourceLocation returnDimension() {

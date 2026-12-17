@@ -27,7 +27,7 @@ import java.util.function.Consumer;
 public final class Net {
     private Net() {}
 
-    /** C2S: 0-2 sword skill slots (R G V), 3 menu gesture begins, 4 menu closed, 5 parry, 6-9 roll (forward, back, left, right). */
+    /** C2S: 0-2 sword skill pressed (R G V), 10-12 released, 3 menu gesture begins, 4 menu closed, 5 parry, 6-9 roll (forward, back, left, right). */
     public record Key(int key) implements CustomPacketPayload {
         public static final Type<Key> TYPE = new Type<>(SpireLink.id("key"));
         public static final StreamCodec<ByteBuf, Key> CODEC = ByteBufCodecs.VAR_INT.map(Key::new, Key::key);
@@ -160,6 +160,7 @@ public final class Net {
         else if (k == 3 || k == 4) PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Gesture(player.getId(), k == 3));
         else if (k == 5) com.messickmedia.spirelink.combat.Defense.parry(player);
         else if (k >= 6 && k <= 9) com.messickmedia.spirelink.combat.Defense.roll(player, k - 6);
+        else if (k >= 10 && k <= 12) Skills.release(player, k - 10);
         sync(player);
     }
 

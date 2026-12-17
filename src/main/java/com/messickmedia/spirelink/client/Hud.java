@@ -173,7 +173,7 @@ public final class Hud {
     // ------------------------------------------------------------------ floor tag and zone banner
 
     private static Component zoneName(int zone) {
-        return Component.translatable("zone.spirelink." + switch (zone) { case Floors.TOWN -> "town"; case Floors.LABYRINTH -> "labyrinth"; case Floors.CHAMBER -> "chamber"; default -> "field"; });
+        return Component.translatable("zone.spirelink." + switch (zone) { case Floors.TOWN -> "town"; case Floors.SETTLEMENT -> "settlement"; case Floors.LABYRINTH -> "labyrinth"; case Floors.CHAMBER -> "chamber"; default -> "field"; });
     }
 
     private static void floorTag(GuiGraphics g, Minecraft mc, Net.Hud h) {
@@ -183,7 +183,7 @@ public final class Hud {
         int w = mc.font.width(s) + 20, x = W - w - 10, y = ClientState.boss != null && W < 900 ? 70 : 8;
         slant(g, x, y - 2, w, 13, 4, PANEL);
         g.fill(x + 3, y + 9, x + w - 2, y + 10, 0xFF000000 | t.color());
-        g.drawString(mc.font, s, x + 10, y + 1, h.zone() == Floors.TOWN ? 0xFF9FF0C0 : 0xFFE6EEF8, true);
+        g.drawString(mc.font, s, x + 10, y + 1, Floors.safe(h.zone()) ? 0xFF9FF0C0 : 0xFFE6EEF8, true);
     }
 
     /** One line telling you what to do next on this floor, with an arrow pointing the way and the distance. */
@@ -261,7 +261,7 @@ public final class Hud {
         int cx = W / 2, y = H / 4;
         float slide = (1 - Mth.clamp(t / 12, 0, 1)) * 30;
         Component title = Component.translatable("hud.spirelink.banner_floor", h.floor(), Component.translatable("theme.spirelink." + th.id()));
-        Component sub = zoneName(h.zone()).copy().append(h.zone() == Floors.TOWN ? Component.translatable("hud.spirelink.safe") : Component.empty());
+        Component sub = zoneName(h.zone()).copy().append(h.zone() == Floors.TOWN ? Component.translatable("hud.spirelink.safe") : h.zone() == Floors.SETTLEMENT ? Component.translatable("hud.spirelink.build") : Component.empty());
         g.pose().pushPose();
         g.pose().translate(cx, y, 0);
         g.pose().scale(1.6F, 1.6F, 1);
@@ -271,7 +271,7 @@ public final class Hud {
         int lineW = Math.round(140 * Mth.clamp(t / 14, 0, 1));
         g.fill(cx - lineW, y + 17, cx + lineW, y + 18, (alpha << 24) | (th.color() & 0xFFFFFF));
         int sw = mc.font.width(sub);
-        g.drawString(mc.font, sub, cx - sw / 2 + Math.round(slide), y + 22, (alpha << 24) | (h.zone() == Floors.TOWN ? 0x9FF0C0 : 0xCFD8E6), true);
+        g.drawString(mc.font, sub, cx - sw / 2 + Math.round(slide), y + 22, (alpha << 24) | (Floors.safe(h.zone()) ? 0x9FF0C0 : 0xCFD8E6), true);
     }
 
     // ------------------------------------------------------------------ guardian bar
@@ -332,6 +332,11 @@ public final class Hud {
                 int a = Math.round(120 + 120 * pulse);
                 slant(g, cx - 1, y - 1, 48, 22, 5, (a << 24) | (color & 0xFFFFFF));
                 slant(g, cx + 1, y + 1, 44, 18, 5, 0xE0101620);
+                float over = ClientState.overcharge(mc.player.getMainHandItem(), pt);
+                int fillW = Math.round(44 * over);
+                if (fillW > 0) slant(g, cx + 1, y + 16, fillW, 3, 1, 0xFF000000 | (color & 0xFFFFFF));
+                String m = String.format("x%.1f", 1 + 2 * over);
+                g.drawString(mc.font, m, cx + 23 - mc.font.width(m) / 2, y - 11, over >= 0.99F ? 0xFFFFFFFF : 0xFF000000 | (color & 0xFFFFFF), true);
             }
             if (h.cd()[i] > 0) slant(g, cx, y + 20 - Math.round(20 * h.cd()[i] / 100F), 46, Math.round(20 * h.cd()[i] / 100F), 2, 0x90505A68);
             g.drawString(mc.font, SKILL_KEYS[i], cx + 8, y + 6, id.isEmpty() ? 0xFF555C68 : h.cd()[i] > 0 ? 0xFF8A93A0 : color, true);

@@ -81,32 +81,57 @@ public final class ClientState {
         return t;
     }
 
-    /** A sword skill starts (ticks > 0: charge) or runs (duration > 0): light the blade in that entity's hand. */
-    public static void skillGlow(int entityId, int chargeTicks, int duration) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return;
-        Entity e = mc.level.getEntity(entityId);
-        if (!(e instanceof LivingEntity le)) return;
-        ItemStack stack = le.getMainHandItem();
+    /** Glow timeline per weapon stack: {start, windupEnd, maxEnd, firedAt (-1 while held), end (-1 while held)}. */
+    public static void chargeStart(int entityId, int windup, int max) {
+        ItemStack stack = handOf(entityId);
+        if (stack == null) return;
         long t = now();
-        if (chargeTicks > 0) glow.put(stack, new long[]{t, t + chargeTicks, t + chargeTicks + 12});
-        else if (duration > 0) {
-            long[] g = glow.get(stack);
-            if (g == null) glow.put(stack, new long[]{t - 4, t, t + duration + 6});
-            else g[2] = t + duration + 6;
-        }
+        glow.put(stack, new long[]{t, t + windup, t + Math.max(windup + 1, max), -1, -1});
     }
 
-    /** 0..1 glow strength of a weapon stack right now. */
+    public static void chargeFire(int entityId, int duration) {
+        ItemStack stack = handOf(entityId);
+        if (stack == null) return;
+        long t = now();
+        long[] g = glow.get(stack);
+        if (g == null) { glow.put(stack, new long[]{t - 4, t, t + 1, t, t + duration + 6}); return; }
+        g[3] = t;
+        g[4] = t + duration + 6;
+    }
+
+    private static ItemStack handOf(int entityId) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(entityId);
+        return e instanceof LivingEntity le ? le.getMainHandItem() : null;
+    }
+
+    /** 0..1 light on the blade's glow lines (edges, gems, runes). */
     public static float weaponGlow(ItemStack stack, float partial) {
         if (stack == null) return 0;
         long[] g = glow.get(stack);
         if (g == null) return 0;
         float t = now() + partial;
-        if (t > g[2] + 6) { glow.remove(stack); return 0; }
-        if (t < g[1]) return 0.25F + 0.75F * (t - g[0]) / Math.max(1, g[1] - g[0]);     // gathering light
-        if (t < g[2]) return 1.0F;
-        return Math.max(0, 1 - (t - g[2]) / 6F);                                         // fades after the last hit
+        if (g[3] < 0) {
+            if (t > g[2] + 60) { glow.remove(stack); return 0; }   // lost the release message
+            if (t < g[1]) return 0.25F + 0.75F * (t - g[0]) / Math.max(1, g[1] - g[0]);
+            return 1.0F;
+        }
+        if (t > g[4] + 6) { glow.remove(stack); return 0; }
+        if (t < g[4]) return 1.0F;
+        return Math.max(0, 1 - (t - g[4]) / 6F);
+    }
+
+    /** 0..1 overcharge: how much of the whole blade burns with light (1 after a full 30 s hold). */
+    public static float overcharge(ItemStack stack, float partial) {
+        if (stack == null) return 0;
+        long[] g = glow.get(stack);
+        if (g == null) return 0;
+        float t = now() + partial;
+        float at = g[3] < 0 ? t : g[3];
+        float k = Math.max(0, Math.min(1, (at - g[1]) / Math.max(1, g[2] - g[1])));
+        if (g[3] >= 0 && t > g[4]) k *= Math.max(0, 1 - (t - g[4]) / 6F);
+        return k;
     }
 
     public static boolean isBossEntity(int id) {

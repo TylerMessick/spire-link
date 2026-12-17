@@ -139,7 +139,7 @@ public final class FloorGen {
         double d = Math.hypot(rel, z);
         return switch (L.shape()) {
             case ROUND -> R - d;
-            case OVAL -> R * (1 - Math.hypot(rel / 1.0, z / 0.72)) ;
+            case OVAL -> R * (1 - Math.hypot(rel / R, z / (0.72 * R)));
             case TWIN -> Math.max(R * 0.62 - Math.hypot(rel + R * 0.45, z), R * 0.62 - Math.hypot(rel - R * 0.45, z));
             case CRESCENT -> Math.min(R - d, Math.hypot(rel, z - R * 0.95) - R * 0.62);
             case ARCHIPELAGO -> {
@@ -176,8 +176,11 @@ public final class FloorGen {
         double ch = Math.hypot(rel - L.chamberX(), z - L.chamberZ()) - Floors.CHAMBER_R - 1;
         double corr = (rel > L.mazeX0() + L.mazeSize() - 2 && rel < L.chamberX() && Math.abs(z - L.chamberZ()) < 4) ? 0 : 99;
         double path = pathDistance(rel, z);
-        double d = Math.min(Math.min(Math.min(town, maze), Math.min(ch, corr)), path + 2);
-        return d <= 0 ? 1 : Math.max(0, 1 - d / 9);
+        double d = Math.min(Math.min(maze, Math.min(ch, corr)), path + 2);
+        double built = d <= 0 ? 1 : Math.max(0, 1 - d / 9);
+        // the town sits on a broad, gentle shelf so the settlement grounds around it are easy to build on
+        double shelf = town <= 8 ? 1 : Math.max(0, 1 - (town - 8) / 26.0);
+        return Math.max(built, shelf * shelf * (3 - 2 * shelf));
     }
 
     /** The road from town to the labyrinth's door, gently curving between the two z positions. */
@@ -341,6 +344,17 @@ public final class FloorGen {
             people.add(new int[]{px, y + 1, pz, 0, rand.nextInt(64), tx, tz, 24});
         }
         for (int s : new int[]{-3, 3}) people.add(new int[]{tx + R - 3, y + 1, tz + s, 2, 0, tx + R - 3, tz + s, 2});
+        // boundary stones mark the settlement grounds, where climbers may build their own homes
+        for (int i = 0; i < 24; i++) {
+            double a = i * Math.PI / 12;
+            int bx = tx + (int) Math.round(Math.cos(a) * (Floors.SETTLE_R - 1)), bz = tz + (int) Math.round(Math.sin(a) * (Floors.SETTLE_R - 1));
+            if (inside(bx, bz) + edgeNoise(bx, bz) < 3 || riverDistance(bx, bz) < 5) continue;
+            if (bx >= L.mazeX0() - 4) continue;
+            int by = surface(bx, bz);
+            set(bx, by + 1, bz, t.brickAlt());
+            set(bx, by + 2, bz, Blocks.STONE_BRICK_WALL);
+            set(bx, by + 3, bz, Blocks.LANTERN);
+        }
     }
 
     /** A market stall: corner posts, striped canopy, a counter on the two plaza-facing sides, barrels and a lantern. */

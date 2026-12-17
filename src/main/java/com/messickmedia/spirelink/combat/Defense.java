@@ -48,7 +48,7 @@ public final class Defense {
     /** dir: 0 forward, 1 back, 2 left, 3 right, relative to where the player looks. */
     public static void roll(ServerPlayer p, int dir) {
         Linker d = Spire.data(p);
-        if (d.rollCooldown > 0 || d.freezeTicks > 0 || d.chargeTicks > 0 || !p.onGround()) return;
+        if (d.rollCooldown > 0 || d.freezeTicks > 0 || d.chargeSlot >= 0 || !p.onGround()) return;
         float yaw = (p.getYRot() + switch (dir) { case 1 -> 180; case 2 -> -90; case 3 -> 90; default -> 0; }) * Mth.DEG_TO_RAD;
         Vec3 v = new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw));
         d.rollTicks = ROLL_IFRAMES;

@@ -84,9 +84,10 @@ public final class Hit {
     /** One hit of a sword skill. Damage grows with the weapon, the skill's multiplier and the player's level. */
     public static boolean strike(ServerPlayer p, LivingEntity target, float mult, int color) {
         double base = p.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        int level = com.messickmedia.spirelink.world.Spire.data(p).level;
+        var data = com.messickmedia.spirelink.world.Spire.data(p);
+        int level = data.level;
         boolean crit = p.getRandom().nextFloat() < 0.12F;
-        float amount = (float) (base * mult * (1 + 0.025 * (level - 1)) * (crit ? 1.5 : 1));
+        float amount = (float) (base * mult * data.chargeMult * (1 + 0.025 * (level - 1)) * (crit ? 1.5 : 1));
         target.invulnerableTime = 0;
         boolean hurt = target.hurt(p.damageSources().playerAttack(p), amount);
         if (hurt) {

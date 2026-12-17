@@ -134,7 +134,7 @@ public final class Spire {
 
     public static boolean unlink(ServerPlayer p, boolean force) {
         Linker d = data(p);
-        if (SpireLink.inSpire(p.level()) && !force && Floors.zone(p.getX(), p.getY(), p.getZ()) != Floors.TOWN) {
+        if (SpireLink.inSpire(p.level()) && !force && !Floors.safe(Floors.zone(p.getX(), p.getY(), p.getZ()))) {
             p.displayClientMessage(Component.translatable("message.spirelink.unlink_town").withStyle(ChatFormatting.GOLD), true);
             return false;
         }
@@ -151,7 +151,7 @@ public final class Spire {
 
     public static boolean warp(ServerPlayer p, int floor) {
         Linker d = data(p);
-        if (!SpireLink.inSpire(p.level()) || Floors.zone(p.getX(), p.getY(), p.getZ()) != Floors.TOWN) {
+        if (!SpireLink.inSpire(p.level()) || !Floors.safe(Floors.zone(p.getX(), p.getY(), p.getZ()))) {
             p.displayClientMessage(Component.translatable("message.spirelink.warp_town").withStyle(ChatFormatting.GOLD), true);
             return false;
         }
@@ -210,7 +210,7 @@ public final class Spire {
             }
             return;
         }
-        if ((zone == Floors.FIELD || zone == Floors.TOWN) && p.onGround() && lvl.getGameTime() % 10 == 0) SAFE.put(p.getUUID(), p.position());
+        if ((zone == Floors.FIELD || Floors.safe(zone)) && p.onGround() && lvl.getGameTime() % 10 == 0) SAFE.put(p.getUUID(), p.position());
         if (zone == Floors.TOWN && lvl.getGameTime() % 40 == 0 && p.getHealth() < p.getMaxHealth())
             p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 60, 1, true, false, true));
         if (zone != d.zone || floor != d.floor) {
@@ -303,15 +303,16 @@ public final class Spire {
         a.addOrUpdateTransientModifier(new AttributeModifier(SpireLink.id(id), mult, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
     }
 
-    /** Monsters never walk into town; they dissolve at its edge. */
+    /** Monsters never walk into town or its settlement; they dissolve at the edge. */
     private static void keepTownsSafe(ServerLevel lvl) {
         for (ServerPlayer p : lvl.players()) {
             int f = Floors.floorAt(p.getX());
             if (f < 1) continue;
             Vec3 c = Floors.town(f);
-            AABB box = new AABB(c.x - Floors.SAFE_R, c.y - 6, c.z - Floors.SAFE_R, c.x + Floors.SAFE_R, c.y + 12, c.z + Floors.SAFE_R);
+            int r = Floors.SETTLE_R;
+            AABB box = new AABB(c.x - r, c.y - 30, c.z - r, c.x + r, c.y + 40, c.z + r);
             for (Mob m : lvl.getEntitiesOfClass(Mob.class, box, m -> m instanceof Enemy && !(m instanceof Kaos))) {
-                if (Floors.zone(m.getX(), m.getY(), m.getZ()) != Floors.TOWN) continue;
+                if (!Floors.safe(Floors.zone(m.getX(), m.getY(), m.getZ()))) continue;
                 Fx.send(lvl, Fx.BURST, 0xCFEFFF, (float) m.getX(), (float) m.getY() + 0.8F, (float) m.getZ(), 1.0F, 16);
                 m.discard();
             }

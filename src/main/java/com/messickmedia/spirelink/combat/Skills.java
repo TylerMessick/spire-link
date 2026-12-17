@@ -92,48 +92,98 @@ public final class Skills {
     public static void tick(ServerPlayer p, Linker d) {
         boolean changed = false;
         for (int i = 0; i < 3; i++) if (d.cooldown[i] > 0) { d.cooldown[i]--; if (d.cooldown[i] % 5 == 0) changed = true; }
-        if (d.chargeTicks > 0) d.chargeTicks--;
+        if (d.chargeSlot >= 0) changed |= tickCharge(p, d);
         if (d.freezeTicks > 0 && --d.freezeTicks == 0) changed = true;
         if (d.counterTicks > 0) d.counterTicks--;
         if (changed) Net.sync(p);
     }
 
+    /** Longest a sword skill can be held: 30 seconds. Holding past the wind-up builds damage (x1 to x3) and light. */
+    public static final int MAX_CHARGE = 20 * 30;
+    public static final float MAX_MULT = 3.0F;
+
+    public static float multFor(int held, int min) {
+        float k = Math.max(0, Math.min(1, (held - min) / (float) Math.max(1, MAX_CHARGE - min)));
+        return 1 + (MAX_MULT - 1) * k;
+    }
+
+    /** Key pressed: start gathering. The skill fires when the key is released (never before its wind-up) or at 30 s. */
     public static void use(ServerPlayer p, int slot) {
         Linker d = Spire.data(p);
         ServerLevel lvl = p.serverLevel();
         SkillDef s = slot(p, d, slot);
-        if (s == null || d.chargeTicks > 0 || d.freezeTicks > 0 || !d.activeSkill.isEmpty()) return;
+        if (s == null || d.chargeSlot >= 0 || d.freezeTicks > 0 || !d.activeSkill.isEmpty()) return;
         if (d.cooldown[slot] > 0) {
             lvl.playSound(null, p.blockPosition(), SoundEvents.DISPENSER_FAIL, SoundSource.PLAYERS, 0.4F, 1.6F);
             return;
         }
-        d.chargeTicks = s.charge();
+        d.chargeTicks = 0;
+        d.chargeMin = s.charge();
+        d.chargeHeld = true;
         d.chargeSlot = slot;
         d.activeSkill = s.id();
-        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, s.charge(), 1, false, false, false));
-        Fx.send(lvl, Fx.CHARGE, s.color(), p.getId(), s.charge());
+        d.chargeMult = 1;
+        p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 1, false, false, false));
+        Fx.send(lvl, Fx.CHARGE, s.color(), p.getId(), s.charge(), MAX_CHARGE);
         sound(p, SoundEvents.AMETHYST_BLOCK_CHIME, 1.0F, 0.8F);
         sound(p, SoundEvents.BEACON_POWER_SELECT, 0.35F, 2.0F);
-        final int heldSlot = p.getInventory().selected;
-        Scheduler.schedule(s.charge(), () -> {
-            d.chargeSlot = -1;
-            if (!p.isAlive() || p.isRemoved() || p.getInventory().selected != heldSlot || WeaponClass.of(p.getMainHandItem()) != s.cls()) {
-                d.activeSkill = "";
-                Net.sync(p);
-                return;
-            }
-            int duration = run(p, s);
-            Fx.send(p.serverLevel(), Fx.CHARGE, s.color(), p.getId(), 0, duration);
-            Scheduler.schedule(Math.max(1, duration), () -> {
-                d.activeSkill = "";
-                d.freezeTicks = s.post();
-                p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, s.post(), 5, false, false, false));
-                d.cooldown[slot] = s.cooldown();
-                d.cooldownMax[slot] = s.cooldown();
-                Net.sync(p);
-            });
-        });
         Net.sync(p);
+    }
+
+    /** Key released. */
+    public static void release(ServerPlayer p, int slot) {
+        Linker d = Spire.data(p);
+        if (d.chargeSlot == slot) d.chargeHeld = false;
+    }
+
+    private static boolean tickCharge(ServerPlayer p, Linker d) {
+        int slot = d.chargeSlot;
+        SkillDef s = ALL.get(d.activeSkill);
+        if (s == null) { d.chargeSlot = -1; d.activeSkill = ""; return true; }
+        d.chargeTicks++;
+        if (d.chargeTicks % 10 == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 1, false, false, false));
+        int over = d.chargeTicks - d.chargeMin;
+        // the hum climbs as the blade fills with light; a bell at each third of the way, a peal at full
+        if (over > 0 && over % 20 == 0) sound(p, SoundEvents.AMETHYST_BLOCK_RESONATE, 0.25F + 0.5F * (d.chargeTicks / (float) MAX_CHARGE), 0.7F + 1.1F * (d.chargeTicks / (float) MAX_CHARGE));
+        int third = (MAX_CHARGE - d.chargeMin) / 3;
+        if (over > 0 && third > 0 && over % third == 0) {
+            sound(p, SoundEvents.BELL_BLOCK, 0.7F, 0.8F + 0.3F * (over / third));
+            Fx.send(p.serverLevel(), Fx.RING, s.color(), (float) p.getX(), (float) p.getY() + 0.1F, (float) p.getZ(), 1.5F + over / third, 14);
+        }
+        if ((d.chargeHeld && d.chargeTicks < MAX_CHARGE) || d.chargeTicks < d.chargeMin) return false;
+        fire(p, d, slot, s);
+        return true;
+    }
+
+    private static void fire(ServerPlayer p, Linker d, int slot, SkillDef s) {
+        d.chargeSlot = -1;
+        d.chargeHeld = false;
+        if (!p.isAlive() || p.isRemoved() || WeaponClass.of(p.getMainHandItem()) != s.cls()) {
+            d.activeSkill = "";
+            Fx.send(p.serverLevel(), Fx.CHARGE, s.color(), p.getId(), 0, 1);
+            Net.sync(p);
+            return;
+        }
+        d.chargeMult = multFor(d.chargeTicks, d.chargeMin);
+        if (d.chargeMult > 1.05F) {
+            Vec3 c = p.position().add(0, 1, 0);
+            Fx.send(p.serverLevel(), Fx.BURST, s.color(), (float) c.x, (float) c.y, (float) c.z, 0.6F + d.chargeMult * 0.5F, Math.round(10 + 12 * d.chargeMult));
+            if (d.chargeMult >= MAX_MULT - 0.01F) {
+                Fx.send(p.serverLevel(), Fx.PILLAR, s.color(), (float) p.getX(), (float) p.getY(), (float) p.getZ(), 1.2F, 7F, 22);
+                sound(p, SoundEvents.TRIDENT_THUNDER.value(), 0.6F, 1.6F);
+            }
+        }
+        int duration = run(p, s);
+        Fx.send(p.serverLevel(), Fx.CHARGE, s.color(), p.getId(), 0, duration);
+        Scheduler.schedule(Math.max(1, duration), () -> {
+            d.activeSkill = "";
+            d.chargeMult = 1;
+            d.freezeTicks = s.post();
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, s.post(), 5, false, false, false));
+            d.cooldown[slot] = s.cooldown();
+            d.cooldownMax[slot] = s.cooldown();
+            Net.sync(p);
+        });
     }
 
     private static void sound(ServerPlayer p, SoundEvent e, float vol, float pitch) {

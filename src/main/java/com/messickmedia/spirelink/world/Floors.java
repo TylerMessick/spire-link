@@ -22,7 +22,12 @@ public final class Floors {
     /** Every floor's island is drawn at this multiple of its table size: big, roamable fields. */
     public static final double BIG = 1.9;
 
-    public static final int NONE = -1, TOWN = 0, FIELD = 1, LABYRINTH = 2, CHAMBER = 3;
+    public static final int NONE = -1, TOWN = 0, FIELD = 1, LABYRINTH = 2, CHAMBER = 3, SETTLEMENT = 4;
+    /** Settlement grounds: a safe ring around each town where players may build and live. */
+    public static final int SETTLE_R = 66, CORE_R = 5;
+
+    /** Town or its settlement grounds: no monsters, no damage, building allowed. */
+    public static boolean safe(int zone) { return zone == TOWN || zone == SETTLEMENT; }
 
     public enum Shape { ROUND, OVAL, TWIN, CRESCENT, ARCHIPELAGO }
     public enum Terrain { ROLLING, FLAT, TERRACED, PEAKS, CANYON, DUNES, CRATER }
@@ -141,7 +146,19 @@ public final class Floors {
         if (rel >= l.mazeX0() && rel <= l.mazeX0() + l.mazeSize() && z >= l.mazeZ0() && z <= l.mazeZ0() + l.mazeSize() && y < Y + l.wallH() + 3) return LABYRINTH;
         double cx = rel - l.chamberX(), cz = z - l.chamberZ();
         if (cx * cx + cz * cz <= CHAMBER_R * CHAMBER_R) return CHAMBER;
+        if (tx * tx + tz * tz <= SETTLE_R * SETTLE_R && y > Y - 30) return SETTLEMENT;
         return FIELD;
+    }
+
+    /** May a (non-creative) player break or place a block here? Only on settlement grounds, never on the waycrystal. */
+    public static boolean buildable(double x, double y, double z) {
+        int f = floorAt(x);
+        if (f == 0) return false;
+        int zone = zone(x, y, z);
+        if (!safe(zone)) return false;
+        Layout l = layout(f);
+        double tx = lx(f, x) - l.townX(), tz = z - l.townZ();
+        return tx * tx + tz * tz > CORE_R * CORE_R;
     }
 
     public static String roman(int n) {

@@ -266,5 +266,9 @@
  "entity.spirelink.rime_gazer": "Rime Gazer",
  "entity.spirelink.ember_swarm": "Ember Swarm",
  "entity.spirelink.cinder_hulk": "Cinder Hulk",
- "entity.spirelink.void_gazer": "Void Gazer"
+ "entity.spirelink.void_gazer": "Void Gazer",
+ "zone.spirelink.settlement": "Settlement Grounds",
+ "hud.spirelink.build": " \u00b7 Safe \u00b7 Build here",
+ "message.spirelink.no_build": "You can only build on town and settlement grounds (inside the lantern stones).",
+ "hud.spirelink.charge": "Hold to power up"
 }

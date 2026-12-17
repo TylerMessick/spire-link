@@ -39,6 +39,7 @@ public class SpireClient {
     public static final KeyMapping MENU = key("menu", GLFW.GLFW_KEY_M);
     public static final KeyMapping ROLL = key("roll", GLFW.GLFW_KEY_LEFT_ALT);
 
+    private static final boolean[] skillDown = new boolean[3];
     private static boolean useWasDown;
     private static int menuOpenAt = -1;
 
@@ -111,10 +112,20 @@ public class SpireClient {
             menuOpenAt = -1;
             if (mc.screen == null) mc.setScreen(new LinkMenuScreen(true));
         }
-        if (mc.screen != null) { useWasDown = false; return; }
-        if (SKILL1.consumeClick()) PacketDistributor.sendToServer(new Net.Key(0));
-        if (SKILL2.consumeClick()) PacketDistributor.sendToServer(new Net.Key(1));
-        if (SKILL3.consumeClick()) PacketDistributor.sendToServer(new Net.Key(2));
+        if (mc.screen != null) {
+            useWasDown = false;
+            for (int i = 0; i < 3; i++) if (skillDown[i]) { skillDown[i] = false; PacketDistributor.sendToServer(new Net.Key(10 + i)); }
+            return;
+        }
+        // sword skills: press to start gathering, hold to build power (up to 30 s), release to strike
+        KeyMapping[] sk = {SKILL1, SKILL2, SKILL3};
+        for (int i = 0; i < 3; i++) {
+            while (sk[i].consumeClick()) { }
+            boolean held = sk[i].isDown();
+            if (held && !skillDown[i]) PacketDistributor.sendToServer(new Net.Key(i));
+            if (!held && skillDown[i]) PacketDistributor.sendToServer(new Net.Key(10 + i));
+            skillDown[i] = held;
+        }
         while (MENU.consumeClick()) openMenu(mc);
         while (ROLL.consumeClick()) {
             var in = mc.player.input;

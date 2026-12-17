@@ -1,0 +1,40 @@
+{
+ "format_version": "1.8.0",
+ "animations": {
+  "animation.ember_katana.idle": {
+   "loop": true,
+   "animation_length": 2.4,
+   "bones": {
+    "glow": {
+     "scale": {
+      "0.0": [
+       1,
+       1,
+       1
+      ],
+      "0.6": [
+       1.06,
+       1.0,
+       1.25
+      ],
+      "1.2": [
+       1,
+       1,
+       1
+      ],
+      "1.8": [
+       1.03,
+       1.0,
+       1.12
+      ],
+      "2.4": [
+       1,
+       1,
+       1
+      ]
+     }
+    }
+   }
+  }
+ }
+}

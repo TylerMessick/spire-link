@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Spire Link — Armoury</title>
+<style>
+ html,body{margin:0;height:100%;background:#0b0f17;color:#e8eef7;font-family:'Segoe UI',system-ui,sans-serif;overflow:hidden}
+ #labels{position:absolute;left:0;right:0;bottom:22px;display:flex;justify-content:space-around;pointer-events:none}
+ .lab{width:10%;text-align:center;font-size:12px;letter-spacing:.04em}
+ .lab b{display:block;font-size:13px}
+ .lab span{opacity:.6;font-size:11px;text-transform:uppercase}
+ h1{position:absolute;top:14px;left:22px;margin:0;font-weight:300;letter-spacing:.3em;font-size:18px;color:#9fdcff}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body>
+<h1>SPIRE LINK · ARMOURY</h1><div id="labels"></div>
+<script src="weapons.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildGeo, geoMaterial } from './lib/geo.js';
+
+const NAMES = {novice_blade:'Novice Blade',frostline_sword:'Frostline Sword',umbral_longsword:'Umbral Longsword',gale_rapier:'Gale Rapier',starthorn_rapier:'Starthorn Rapier',ember_katana:'Ember Katana',titans_cleaver:"Titan's Cleaver",sunforge_claymore:'Sunforge Claymore',viper_kris:'Viper Kris',skyreach_spear:'Skyreach Spear'};
+const RAR = {novice_blade:0,frostline_sword:1,umbral_longsword:2,gale_rapier:1,starthorn_rapier:2,ember_katana:1,titans_cleaver:1,sunforge_claymore:3,viper_kris:1,skyreach_spear:2};
+const RC = ['#d8dee6','#6fb8ff','#c07bff','#ffc23d'];
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f17);
+scene.fog = new THREE.Fog(0x0b0f17, 6, 14);
+const cam = new THREE.PerspectiveCamera(30, W/H, 0.1, 50);
+cam.position.set(0, 1.1, 6.4); cam.lookAt(0, 0.95, 0);
+scene.add(new THREE.HemisphereLight(0xbfdfff, 0x202030, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-3, 5, 4); key.castShadow = true; scene.add(key);
+const rim = new THREE.DirectionalLight(0x7fb8ff, 1.6); rim.position.set(3, 2, -4); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({color:0x121826, roughness:0.85}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const mat = geoMaterial('atlas.png', 'atlas_glow.png');
+const ids = Object.keys(window.WEAPONS);
+const holders = [];
+const labels = document.getElementById('labels');
+ids.forEach((id, i) => {
+  const w = window.WEAPONS[id];
+  const m = buildGeo(w.geo, mat);
+  // stand each weapon upright: undo the 45° hand lean and put the grip at the bottom
+  const pivot = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.add(m);
+  m.userData.bones.root.rotation.set(0, 0, 0);
+  m.userData.bones.root.position.set(-4.5/16, -4.5/16, 0); // grip at the root of this holder
+  m.position.set(4.5/16, 4.5/16, 0);
+  pivot.add(inner);
+  const s = Math.min(1.0, 1.9 / (w.len / 16));
+  pivot.scale.setScalar(s);
+  pivot.position.set((i - (ids.length-1)/2) * 0.78, 0.45 + (w.len > 40 ? -0.15 : 0), 0);
+  scene.add(pivot);
+  holders.push(pivot);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 24), new THREE.MeshStandardMaterial({color:0x1d2740, metalness:0.4, roughness:0.4, emissive:new THREE.Color(RC[RAR[id]]), emissiveIntensity:0.18}));
+  plinth.position.set(pivot.position.x, 0.04, 0); scene.add(plinth);
+  const d = document.createElement('div'); d.className = 'lab';
+  d.innerHTML = `<b style="color:${RC[RAR[id]]}">${NAMES[id]}</b><span>${w.ef}</span>`; labels.appendChild(d);
+});
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.55, 0.5, 0.82));
+composer.addPass(new OutputPass());
+window.renderAt = (t) => {
+  holders.forEach((h, i) => { h.rotation.y = 0.6 + Math.sin(t * 0.6 + i) * 0.35; });
+  composer.render();
+};
+let t0 = performance.now();
+function loop(){ if (!window.STILL) { window.renderAt((performance.now()-t0)/1000); requestAnimationFrame(loop);} }
+loop();
+</script></body></html>

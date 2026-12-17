@@ -1,0 +1,13 @@
+{
+  "type": "spirelink:spire",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "spirelink:spire_sky",
+      "lakes": false,
+      "features": false,
+      "layers": [{ "block": "minecraft:air", "height": 1 }],
+      "structure_overrides": []
+    }
+  }
+}

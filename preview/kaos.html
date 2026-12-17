@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Kaos, the Undead Ruler</title>
+<style>html,body{margin:0;height:100%;background:#07090e;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;color:#dfe8f2}
+h1{position:absolute;top:16px;left:24px;margin:0;font-weight:300;letter-spacing:.32em;font-size:19px;color:#7dffb0}
+h1 small{display:block;font-size:11px;letter-spacing:.25em;color:#8aa;margin-top:4px}
+#labels{position:absolute;left:0;right:0;bottom:20px;display:flex;justify-content:space-around}
+.l{width:20%;text-align:center;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.85}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
+</head><body><h1>KAOS, THE UNDEAD RULER<small>FLOOR SOVEREIGN · FIVE THEMES</small></h1><div id="labels"></div>
+<script src="kaos.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildKaos, kaosPose, LEN } from './lib/kaos.js';
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07090e); scene.fog = new THREE.Fog(0x07090e, 14, 30);
+const cam = new THREE.PerspectiveCamera(32, W/H, 0.1, 80); cam.position.set(0, 3.4, 17); cam.lookAt(0, 2.6, 0);
+scene.add(new THREE.HemisphereLight(0x9fb8d8, 0x101018, 0.7));
+const key = new THREE.DirectionalLight(0xfff2e0, 2.4); key.position.set(-6, 10, 8); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, {left:-14,right:14,top:10,bottom:-4}); scene.add(key);
+const rim = new THREE.DirectionalLight(0x66ffaa, 1.4); rim.position.set(4, 4, -8); scene.add(rim);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(24, 64), new THREE.MeshStandardMaterial({color:0x151a22, roughness:0.9}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const ring = new THREE.Mesh(new THREE.RingGeometry(11.2, 11.5, 96), new THREE.MeshBasicMaterial({color:0x2affa0, transparent:true, opacity:0.35}));
+ring.rotation.x = -Math.PI/2; ring.position.y = 0.01; scene.add(ring);
+const themes = ['verdant','dunescar','rimefrost','cinderdeep','gloamspire'];
+const poses = (window.POSES || [{move:0,mt:0},{move:1,mt:15},{move:2,mt:23},{move:4,mt:14},{move:5,mt:12}]);
+const names = {0:'Idle',1:'Cleave',2:'Slam',3:'Charge',4:'Roar',5:'Frenzy',6:'Stagger'};
+const ks = themes.map((th, i) => { const k = buildKaos(window.KAOS, th); k.position.set((i-2)*4.3, 0, i%2 ? -1.2 : 0); scene.add(k); return k; });
+document.getElementById('labels').innerHTML = themes.map((t,i)=>`<div class="l">${t} · ${names[poses[i].move]}</div>`).join('');
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.7, 0.5, 0.8));
+composer.addPass(new OutputPass());
+window.renderAt = (t) => {
+  ks.forEach((k, i) => {
+    const p = poses[i];
+    const mt = window.ANIMATE ? (t * 20 + i * 7) % (LEN[p.move] || 40) : p.mt;
+    kaosPose(k, {t: t * 20 + i * 13, move: p.move, mt, walk: 0, walkAmt: 0, enraged: p.move === 5});
+    k.rotation.y = -0.35 + (i - 2) * 0.12;
+  });
+  composer.render();
+};
+const t0 = performance.now();
+(function loop(){ if (!window.STILL) { window.renderAt((performance.now()-t0)/1000); requestAnimationFrame(loop); } })();
+</script></body></html>

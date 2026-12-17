@@ -75,7 +75,7 @@ public final class Skills {
         for (SkillDef s : forClass(c)) if (all || s.level() <= d.level) un.add(s);
         // skip skills the player put in another slot
         List<SkillDef> free = new ArrayList<>(un);
-        for (int k = 0; k < 3; k++) if (k != i) free.removeIf(s -> s.id().equals(d.slots[k]));
+        for (int k = 0; k < 3; k++) { if (k == i) continue; final String taken = d.slots[k]; free.removeIf(s -> s.id().equals(taken)); }
         if (i < free.size()) return free.get(i);
         return null;
     }

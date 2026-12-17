@@ -180,7 +180,10 @@ public final class FxClient {
         Matrix4f m = ps.last().pose();
         VertexConsumer glow = buf.getBuffer(FxRenderTypes.GLOW);
         for (E e : EFFECTS) drawEffect(glow, m, e, pt);
-        for (Shard s : SHARDS) drawShard(glow, m, s, pt, cam);
+        for (Shard s : SHARDS) {
+            double dx = s.x - cp.x, dy = s.y - cp.y, dz = s.z - cp.z;
+            if (dx * dx + dy * dy + dz * dz < 160 * 160) drawShard(glow, m, s, pt, cam);
+        }
         if (ClientState.inSpire()) {
             world(glow, m, pt);
             panels(glow, m, pt, mc);
@@ -214,22 +217,26 @@ public final class FxClient {
     }
 
     /** A glowing cube: the building block of every Spire effect, so skills read as Minecraft, not as smooth ribbons. */
+    private static final int[][] FACES = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+    private static final float[] SHADE = {0.75F, 0.75F, 0.55F, 1.0F, 0.85F, 0.85F};
+    /** Scratch corners, reused for every cube (render thread only) so drawing thousands of cubes makes no garbage. */
+    private static final float[] PX = new float[8], PY = new float[8], PZ = new float[8];
+
+    /** A glowing cube: the building block of every Spire effect, so skills read as Minecraft, not as smooth ribbons. */
     static void cube(VertexConsumer vc, Matrix4f m, double cx, double cy, double cz, float half, float yaw, float tilt, float[] col, float a) {
         if (a <= 0.01F || half <= 0.001F) return;
         float cyw = Mth.cos(yaw), syw = Mth.sin(yaw), ct = Mth.cos(tilt), st = Mth.sin(tilt);
-        double[][] p = new double[8][3];
+        float al = Mth.clamp(a, 0, 1);
         for (int i = 0; i < 8; i++) {
             float x = (i & 1) == 0 ? -half : half, y = (i & 2) == 0 ? -half : half, z = (i & 4) == 0 ? -half : half;
             float y2 = y * ct - z * st, z2 = y * st + z * ct;          // tumble
-            float x3 = x * cyw - z2 * syw, z3 = x * syw + z2 * cyw;     // turn
-            p[i][0] = cx + x3; p[i][1] = cy + y2; p[i][2] = cz + z3;
+            PX[i] = (float) (cx + x * cyw - z2 * syw);                  // turn
+            PY[i] = (float) (cy + y2);
+            PZ[i] = (float) (cz + x * syw + z2 * cyw);
         }
-        int[][] faces = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
-        float[] shade = {0.75F, 0.75F, 0.55F, 1.0F, 0.85F, 0.85F};
         for (int f = 0; f < 6; f++) {
-            float k = shade[f];
-            float[] c2 = {col[0] * k, col[1] * k, col[2] * k};
-            for (int v : faces[f]) v(vc, m, p[v][0], p[v][1], p[v][2], c2, a);
+            float k = SHADE[f], r = col[0] * k, g = col[1] * k, b = col[2] * k;
+            for (int v : FACES[f]) vc.addVertex(m, PX[v], PY[v], PZ[v]).setColor(r, g, b, al);
         }
     }
 
@@ -522,7 +529,7 @@ public final class FxClient {
     // ------------------------------------------------------------------ monster health bars
 
     private static boolean barred(Entity e, Minecraft mc) {
-        return e instanceof LivingEntity le && !(e instanceof Player) && !(e instanceof Kaos) && !(e instanceof com.messickmedia.spirelink.entity.Rhazul) && !com.messickmedia.spirelink.client.ClientState.isBossEntity(e.getId()) && le.isAlive() && !e.isInvisible()
+        return e instanceof LivingEntity le && !(e instanceof Player) && !(e instanceof com.messickmedia.spirelink.entity.Folk) && !(e instanceof Kaos) && !(e instanceof com.messickmedia.spirelink.entity.Rhazul) && !com.messickmedia.spirelink.client.ClientState.isBossEntity(e.getId()) && le.isAlive() && !e.isInvisible()
                 && e.distanceToSqr(mc.player) < 22 * 22 && !(e instanceof net.minecraft.world.entity.decoration.ArmorStand);
     }
 

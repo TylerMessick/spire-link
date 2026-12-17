@@ -165,7 +165,11 @@ public final class Spire {
     public static void tick(MinecraftServer server) {
         FloorGen job = JOBS.peek();
         if (job != null) {
-            job.step();
+            // build in slices against a time budget so the server (and a laptop's integrated server) never stalls:
+            // a bigger slice while someone is waiting on the loading screen, a small one otherwise
+            long budget = (WAITING.isEmpty() ? 8L : 22L) * 1_000_000L;
+            long start = System.nanoTime();
+            do job.step(); while (!job.done() && System.nanoTime() - start < budget);
             if (job.done()) {
                 JOBS.poll();
                 SpireState st = SpireState.get(server);

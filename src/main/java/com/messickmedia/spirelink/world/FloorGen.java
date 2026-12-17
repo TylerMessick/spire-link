@@ -28,7 +28,6 @@ import java.util.List;
  */
 public final class FloorGen {
     private static final int FLAGS = 2 | 16;
-    private static final int ROWS_PER_TICK = 2;
 
     private final ServerLevel level;
     private final int floor, cx, seed;
@@ -65,22 +64,37 @@ public final class FloorGen {
         return stage == 0 ? body * 0.7F : 0.7F + stage * 0.04F;
     }
 
+    /** Feature and field work, queued in order (same random sequence as building it all at once) and run in slices. */
+    private final java.util.ArrayDeque<Runnable> work = new java.util.ArrayDeque<>();
+    private boolean queued;
+
+    /** Does a little more of the floor; returns once its slice is done. Call repeatedly within a tick's time budget. */
     public void step() {
         if (done) return;
         switch (stage) {
             case 0 -> {
-                for (int i = 0; i < ROWS_PER_TICK && row <= span; i++, row++) bodyRow(row);
+                if (row <= span) bodyRow(row++);
                 if (row > span) stage++;
             }
-            case 1 -> { features(); stage++; }
+            case 1 -> { if (drain(this::features)) stage++; }
             case 2 -> { town(); stage++; }
             case 3 -> { labyrinth(); stage++; }
             case 4 -> { chamber(); stage++; }
             case 5 -> { road(); stage++; }
-            case 6 -> { field(); stage++; }
+            case 6 -> { if (drain(this::field)) stage++; }
             case 7 -> { Waystation.populate(level, floor, people, this::wx); stage++; }
             default -> done = true;
         }
+    }
+
+    /** First call queues a stage's pieces; each call after runs one. True once the stage is finished. */
+    private boolean drain(Runnable queueAll) {
+        if (!queued) { queueAll.run(); queued = true; }
+        Runnable r = work.poll();
+        if (r != null) r.run();
+        if (!work.isEmpty()) return false;
+        queued = false;
+        return true;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -151,7 +165,19 @@ public final class FloorGen {
     }
 
     /** Satellite islets: {x, z, radius} in local coordinates, away from the climb's axis. */
+    private List<double[]> satCache, cliffCache;
+
     private List<double[]> satellites() {
+        if (satCache == null) satCache = computeSatellites();
+        return satCache;
+    }
+
+    private List<double[]> cliffs() {
+        if (cliffCache == null) cliffCache = computeCliffs();
+        return cliffCache;
+    }
+
+    private List<double[]> computeSatellites() {
         List<double[]> out = new ArrayList<>();
         if (L.shape() != Floors.Shape.ARCHIPELAGO) return out;
         double R = L.radius();
@@ -229,7 +255,7 @@ public final class FloorGen {
         return h;
     }
 
-    private List<double[]> cliffs() {
+    private List<double[]> computeCliffs() {
         List<double[]> out = new ArrayList<>();
         RandomSource r = RandomSource.create(seed + 99);
         int tries = 0;
@@ -611,21 +637,23 @@ public final class FloorGen {
     }
 
     private void features() {
-        if (L.has(Feature.LAKE)) for (int i = 0; i < 2; i++) lake();
-        for (int i = 0; i < 3; i++) camp();
-        if (L.has(Feature.SATELLITES)) bridges();
-        if (L.has(Feature.RUINS)) for (int i = 0; i < (int) (5 * area * 0.7); i++) ruin(i % 3 == 0);
-        if (L.has(Feature.PILLARS)) for (int i = 0; i < (int) (12 * area * 0.7); i++) pillar();
-        if (L.has(Feature.CRYSTALS)) for (int i = 0; i < (int) (16 * area * 0.7); i++) crystal();
-        if (L.has(Feature.GRAVEYARD)) { graveyard(); graveyard(); }
-        if (L.has(Feature.LAVA_POOLS)) for (int i = 0; i < (int) (6 * area * 0.7); i++) lavaPool();
-        if (L.has(Feature.GEYSERS)) for (int i = 0; i < (int) (8 * area * 0.7); i++) geyser();
-        if (L.has(Feature.CLIFFS)) for (double[] c : cliffs()) {
-            int x = (int) c[0], z = (int) c[1];
-            int y = surface(x, z) + 1;
-            set(x, y, z, Blocks.CHEST);
-            Waystation.fillChest(level, new BlockPos(wx(x), y, z), floor, rand, false);
-        }
+        if (L.has(Feature.LAKE)) for (int i = 0; i < 2; i++) work.add(this::lake);
+        for (int i = 0; i < 3; i++) work.add(this::camp);
+        if (L.has(Feature.SATELLITES)) work.add(this::bridges);
+        if (L.has(Feature.RUINS)) for (int i = 0; i < (int) (5 * area * 0.7); i++) { boolean chest = i % 3 == 0; work.add(() -> ruin(chest)); }
+        if (L.has(Feature.PILLARS)) for (int i = 0; i < (int) (12 * area * 0.7); i++) work.add(this::pillar);
+        if (L.has(Feature.CRYSTALS)) for (int i = 0; i < (int) (16 * area * 0.7); i++) work.add(this::crystal);
+        if (L.has(Feature.GRAVEYARD)) { work.add(this::graveyard); work.add(this::graveyard); }
+        if (L.has(Feature.LAVA_POOLS)) for (int i = 0; i < (int) (6 * area * 0.7); i++) work.add(this::lavaPool);
+        if (L.has(Feature.GEYSERS)) for (int i = 0; i < (int) (8 * area * 0.7); i++) work.add(this::geyser);
+        if (L.has(Feature.CLIFFS)) work.add(() -> {
+            for (double[] c : cliffs()) {
+                int x = (int) c[0], z = (int) c[1];
+                int y = surface(x, z) + 1;
+                set(x, y, z, Blocks.CHEST);
+                Waystation.fillChest(level, new BlockPos(wx(x), y, z), floor, rand, false);
+            }
+        });
     }
 
     private void lake() {
@@ -772,17 +800,30 @@ public final class FloorGen {
 
     // ------------------------------------------------------------------ field
 
+    private int treesPlaced, treeTries;
+
     private void field() {
         int targetTrees = (int) ((L.has(Feature.ORCHARD) ? 76 : t.tree() == Theme.Tree.FUNGUS ? 24 : 34) * area);
-        int placed = 0, tries = 0;
-        while (placed < targetTrees && tries++ < targetTrees * 40) {
-            int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
-            if (inside(rel, z) < 8 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 6) continue;
-            int y = surface(rel, z);
-            if (!get(rel, y, z).is(t.top()) && !get(rel, y, z).is(t.sub())) continue;
-            tree(rel, y + 1, z);
-            placed++;
-        }
+        treesPlaced = 0; treeTries = 0;
+        // trees in batches of 8; the batch re-queues itself until the target is met (same sequence as one long loop)
+        work.add(new Runnable() {
+            @Override public void run() {
+                int batch = 0;
+                while (treesPlaced < targetTrees && treeTries++ < targetTrees * 40) {
+                    int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
+                    if (inside(rel, z) < 8 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 6) continue;
+                    int y = surface(rel, z);
+                    if (!get(rel, y, z).is(t.top()) && !get(rel, y, z).is(t.sub())) continue;
+                    tree(rel, y + 1, z);
+                    treesPlaced++;
+                    if (++batch >= 8) { work.addFirst(this); return; }
+                }
+                work.addFirst(FloorGen.this::rocksAndFlora);
+            }
+        });
+    }
+
+    private void rocksAndFlora() {
         for (int i = 0; i < (int) (26 * area); i++) {
             int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
             if (inside(rel, z) < 5 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 5) continue;

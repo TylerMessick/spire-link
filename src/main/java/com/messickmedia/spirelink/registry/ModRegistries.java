@@ -72,6 +72,32 @@ public final class ModRegistries {
     public static final DeferredItem<Item> WAYFARER_BLADE = ITEMS.register("wayfarer_blade", () -> new SpireWeapon(new WeaponSpec("wayfarer_blade",
             com.messickmedia.spirelink.combat.WeaponClass.ONE_HANDED, 7, -2.4F, 1, 1600)));
 
+    // ---------------------------------------------------------------- beasts and fiends from Tyler's other mods
+    public static final Map<com.messickmedia.spirelink.entity.BeastKind, DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Beast>>> BEASTS = new java.util.EnumMap<>(com.messickmedia.spirelink.entity.BeastKind.class);
+    static {
+        for (com.messickmedia.spirelink.entity.BeastKind k : com.messickmedia.spirelink.entity.BeastKind.values()) {
+            BEASTS.put(k, ENTITIES.register(k.id, () -> EntityType.Builder.<com.messickmedia.spirelink.entity.Beast>of((t, l) -> new com.messickmedia.spirelink.entity.Beast(t, l, k), MobCategory.MONSTER)
+                    .sized(k.width(), k.height()).clientTrackingRange(10).build(k.id)));
+        }
+    }
+
+    public static EntityType<com.messickmedia.spirelink.entity.Beast> beast(com.messickmedia.spirelink.entity.BeastKind k) {
+        return BEASTS.get(k).get();
+    }
+
+    private static <T extends net.minecraft.world.entity.Mob> DeferredHolder<EntityType<?>, EntityType<T>> fiend(String id, EntityType.EntityFactory<T> f, float w, float h) {
+        return ENTITIES.register(id, () -> EntityType.Builder.of(f, MobCategory.MONSTER).sized(w, h).clientTrackingRange(10).build(id));
+    }
+
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.HollowGhoul>> HOLLOW_GHOUL = fiend("hollow_ghoul", com.messickmedia.spirelink.entity.Fiends.HollowGhoul::new, 0.6F, 1.95F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.GraveCaller>> GRAVE_CALLER = fiend("grave_caller", com.messickmedia.spirelink.entity.Fiends.GraveCaller::new, 0.6F, 1.95F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.SilkStalker>> SILK_STALKER = fiend("silk_stalker", com.messickmedia.spirelink.entity.Fiends.SilkStalker::new, 1.4F, 0.9F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.HollowArcher>> HOLLOW_ARCHER = fiend("hollow_archer", com.messickmedia.spirelink.entity.Fiends.HollowArcher::new, 0.6F, 1.99F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.EmberFuse>> EMBER_FUSE = fiend("ember_fuse", com.messickmedia.spirelink.entity.Fiends.EmberFuse::new, 0.6F, 1.7F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.DuskWraith>> DUSK_WRAITH = fiend("dusk_wraith", com.messickmedia.spirelink.entity.Fiends.DuskWraith::new, 0.9F, 0.5F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.HexVessel>> HEX_VESSEL = fiend("hex_vessel", com.messickmedia.spirelink.entity.Fiends.HexVessel::new, 0.6F, 1.95F);
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Fiends.TollingRavager>> TOLLING_RAVAGER = fiend("tolling_ravager", com.messickmedia.spirelink.entity.Fiends.TollingRavager::new, 1.95F, 2.2F);
+
     public static final DeferredItem<Item> LINK_VISOR = ITEMS.register("link_visor", LinkVisorItem::new);
     public static final DeferredItem<Item> MEND_CRYSTAL = ITEMS.register("mend_crystal", () -> new CrystalItem(CrystalItem.Kind.MEND));
     public static final DeferredItem<Item> RECALL_CRYSTAL = ITEMS.register("recall_crystal", () -> new CrystalItem(CrystalItem.Kind.RECALL));
@@ -91,6 +117,15 @@ public final class ModRegistries {
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(KAOS.get(), Kaos.attributes().build());
         e.put(RHAZUL.get(), com.messickmedia.spirelink.entity.Rhazul.attributes().build());
+        for (var en : BEASTS.entrySet()) e.put(en.getValue().get(), com.messickmedia.spirelink.entity.Beast.attributes(en.getKey()).build());
+        e.put(HOLLOW_GHOUL.get(), net.minecraft.world.entity.monster.Zombie.createAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.28).build());
+        e.put(GRAVE_CALLER.get(), net.minecraft.world.entity.monster.Zombie.createAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 34).build());
+        e.put(SILK_STALKER.get(), net.minecraft.world.entity.monster.Spider.createAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 28).build());
+        e.put(HOLLOW_ARCHER.get(), net.minecraft.world.entity.monster.AbstractSkeleton.createAttributes().build());
+        e.put(EMBER_FUSE.get(), net.minecraft.world.entity.monster.Creeper.createAttributes().build());
+        e.put(DUSK_WRAITH.get(), net.minecraft.world.entity.monster.Monster.createMonsterAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 24).build());
+        e.put(HEX_VESSEL.get(), net.minecraft.world.entity.monster.Witch.createAttributes().build());
+        e.put(TOLLING_RAVAGER.get(), net.minecraft.world.entity.monster.Ravager.createAttributes().build());
     }
 
     public static void register(IEventBus bus) {

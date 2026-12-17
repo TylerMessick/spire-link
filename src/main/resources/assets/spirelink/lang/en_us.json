@@ -172,5 +172,20 @@
  "message.spirelink.not_in_spire": "You're not on a Spire floor.",
  "message.spirelink.where": "Floor %s \u00b7 %s \u00b7 %s \u00b7 Guardian: %s \u00b7 %s",
  "message.spirelink.cleared_yes": "cleared",
- "message.spirelink.cleared_no": "not cleared"
+ "message.spirelink.cleared_no": "not cleared",
+ "entity.spirelink.gnat_swarmer": "Gnat Swarmer",
+ "entity.spirelink.hollow_crawler": "Hollow Crawler",
+ "entity.spirelink.pale_lurker": "Pale Lurker",
+ "entity.spirelink.rotmaw": "Rotmaw",
+ "entity.spirelink.bone_hound": "Bone Hound",
+ "entity.spirelink.weeping_hulk": "Weeping Hulk",
+ "entity.spirelink.gazer_cluster": "Gazer Cluster",
+ "entity.spirelink.hollow_ghoul": "Hollow Ghoul",
+ "entity.spirelink.grave_caller": "Grave Caller",
+ "entity.spirelink.silk_stalker": "Silk Stalker",
+ "entity.spirelink.hollow_archer": "Hollow Archer",
+ "entity.spirelink.ember_fuse": "Ember Fuse",
+ "entity.spirelink.dusk_wraith": "Dusk Wraith",
+ "entity.spirelink.hex_vessel": "Hex Vessel",
+ "entity.spirelink.tolling_ravager": "Tolling Ravager"
 }

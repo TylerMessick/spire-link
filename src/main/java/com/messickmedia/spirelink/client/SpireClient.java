@@ -75,11 +75,16 @@ public class SpireClient {
     static void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(ModRegistries.KAOS.get(), KaosRenderer::new);
         e.registerEntityRenderer(ModRegistries.RHAZUL.get(), RhazulRenderer::new);
+        for (com.messickmedia.spirelink.entity.BeastKind k : com.messickmedia.spirelink.entity.BeastKind.values())
+            e.registerEntityRenderer(ModRegistries.beast(k), ctx -> new BeastRenderer(ctx, k));
+        FiendRenderers.register(e);
     }
 
     static void layers(EntityRenderersEvent.RegisterLayerDefinitions e) {
         e.registerLayerDefinition(KaosModel.LAYER, KaosParts::create);
         e.registerLayerDefinition(RhazulModel.LAYER, RhazulParts::create);
+        for (com.messickmedia.spirelink.entity.BeastKind k : com.messickmedia.spirelink.entity.BeastKind.values())
+            e.registerLayerDefinition(BeastRenderer.layer(k), BeastLayers.BY_ID.get(k.id));
     }
 
     static void hud(RegisterGuiLayersEvent e) {

@@ -446,6 +446,17 @@ public final class Events {
                         SpireLink.LOG.info("SPIRELINK SELFTEST kaos alive={} hp={}/{} skills={} weapons={}", kaos.isAlive(), kaos.getHealth(), kaos.getMaxHealth(),
                                 Skills.ALL.size(), ModRegistries.WEAPONS.size());
                         kaos.discard();
+                        int spawned = 0;
+                        for (var k : com.messickmedia.spirelink.entity.BeastKind.values()) {
+                            var b = ModRegistries.beast(k).create(lvl);
+                            if (b != null) { b.moveTo(Floors.town(1).x + 60, Floors.Y + 2, 20); lvl.addFreshEntity(b); b.discard(); spawned++; }
+                        }
+                        for (var t : java.util.List.of(ModRegistries.HOLLOW_GHOUL, ModRegistries.GRAVE_CALLER, ModRegistries.SILK_STALKER, ModRegistries.HOLLOW_ARCHER,
+                                ModRegistries.EMBER_FUSE, ModRegistries.DUSK_WRAITH, ModRegistries.HEX_VESSEL, ModRegistries.TOLLING_RAVAGER)) {
+                            var f = t.get().create(lvl);
+                            if (f != null) { f.moveTo(Floors.town(1).x + 60, Floors.Y + 2, 20); lvl.addFreshEntity(f); f.discard(); spawned++; }
+                        }
+                        SpireLink.LOG.info("SPIRELINK SELFTEST enemies spawned={}", spawned);
                         SpireLink.LOG.info("SPIRELINK SELFTEST OK");
                         stage = -1;
                     }

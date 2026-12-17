@@ -307,7 +307,7 @@ public class Kaos extends Monster {
         Theme th = theme();
         for (int i = 0; i < n; i++) {
             double a = i * Math.PI * 2 / n + random.nextDouble();
-            Entity e = th.mobs().get(random.nextInt(th.mobs().size())).create(sl);
+            Entity e = th.mobs().get(random.nextInt(th.mobs().size())).get().create(sl);
             if (!(e instanceof Mob mob)) continue;
             mob.moveTo(getX() + Math.cos(a) * 5, getY() + 0.2, getZ() + Math.sin(a) * 5, random.nextFloat() * 360, 0);
             mob.finalizeSpawn(sl, sl.getCurrentDifficultyAt(mob.blockPosition()), net.minecraft.world.entity.MobSpawnType.MOB_SUMMONED, null);

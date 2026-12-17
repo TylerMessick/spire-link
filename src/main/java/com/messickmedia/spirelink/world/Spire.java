@@ -260,7 +260,7 @@ public final class Spire {
     }
 
     public static Mob spawnMob(ServerLevel lvl, Theme t, int floor, Vec3 at, double extra) {
-        EntityType<?> type = t.mobs().get(lvl.random.nextInt(t.mobs().size()));
+        EntityType<?> type = t.mobs().get(lvl.random.nextInt(t.mobs().size())).get();
         Entity e = type.create(lvl);
         if (!(e instanceof Mob mob)) return null;
         mob.moveTo(at.x, at.y, at.z, lvl.random.nextFloat() * 360, 0);
@@ -269,6 +269,7 @@ public final class Spire {
         scale(mob, floor, extra);
         mob.addTag(FIELD_TAG);
         lvl.addFreshEntity(mob);
+        if (mob instanceof com.messickmedia.spirelink.entity.Beast b) b.spawnCompanions(lvl);
         Fx.send(lvl, Fx.BURST, 0x9AD8FF, (float) mob.getX(), (float) mob.getY() + 0.8F, (float) mob.getZ(), 0.7F, 10);
         return mob;
     }

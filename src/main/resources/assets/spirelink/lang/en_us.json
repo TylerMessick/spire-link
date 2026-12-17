@@ -160,5 +160,17 @@
  "item.spirelink.linkweave.set": "Full set: Speed I, and Regeneration I after 10 s without being hit",
  "item.spirelink.wayfarer_blade": "Wayfarer Blade",
  "item.spirelink.wayfarer_blade.lore": "Issued to every new link. Better than it looks.",
- "message.spirelink.starter": "Starter kit received: Linkweave set, Wayfarer Blade, Link Visor and crystals. Use the visor to link in."
+ "message.spirelink.starter": "Starter kit received: Linkweave set, Wayfarer Blade, Link Visor and crystals. Use the visor to link in.",
+ "message.spirelink.reset_warn": "This wipes your level, floors and skill slots and unlinks you. Type /spire reset confirm to do it.",
+ "message.spirelink.reset_shattered": "A shattered avatar can't be reset. An operator can restore you with /spireadmin reset <player>.",
+ "message.spirelink.reset_done": "Character reset: level 1, floor 1, fresh starter kit.",
+ "message.spirelink.reset_other": "Reset %s's character.",
+ "message.spirelink.need_floor": "Stand on a Spire floor first.",
+ "message.spirelink.building": "Building that floor in the background.",
+ "message.spirelink.stats_head": "Spire Link \u00b7 stats",
+ "message.spirelink.stats_line": "Level %s (%s/%s xp) \u00b7 HP %s \u00b7 Attack %s \u00b7 Highest floor %s \u00b7 Floors cleared %s/%s",
+ "message.spirelink.not_in_spire": "You're not on a Spire floor.",
+ "message.spirelink.where": "Floor %s \u00b7 %s \u00b7 %s \u00b7 Guardian: %s \u00b7 %s",
+ "message.spirelink.cleared_yes": "cleared",
+ "message.spirelink.cleared_no": "not cleared"
 }

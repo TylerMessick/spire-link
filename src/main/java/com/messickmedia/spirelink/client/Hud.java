@@ -286,7 +286,6 @@ public final class Hud {
     // ------------------------------------------------------------------ link transitions
 
     private static void transitions(GuiGraphics g, Minecraft mc, float pt) {
-        int W = W, H = H;
         float lt = ClientState.now() - ClientState.loadingSeen + pt;
         if (lt < 12) {
             g.fill(0, 0, W, H, 0xF0060A12);

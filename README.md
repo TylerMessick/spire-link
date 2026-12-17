@@ -5,5 +5,6 @@ An original NeoForge 1.21.1 action-RPG mod: link into a floating spire of 20 flo
 Requires GeckoLib. Epic Fight is optional.
 
 Keys: R/G/V sword skills · M link menu · Left Alt roll · right-click with a weapon to parry.
-Admin: `/spireadmin visor | floor <n> | clear <n> | level <n> | revive <player> | kaos`.
+Players: `/spire` · `/spire stats | skills | where | reset [confirm] | warp <n> | unlink | party list|invite|accept|leave`.
+Admin: `/levelup [n]` · `/spireadmin visor | levelup [n] | xp <n> | level <n> | heal | cooldowns | floor <n> | build <n> | clear <n> | horde | elite | kaos | rhazul | starter <player> | reset <player> | revive <player>`.
 Generators: `gen/weapons.py`, `gen/kaos.py`, `gen/rhazul.py`, `gen/items.py`.

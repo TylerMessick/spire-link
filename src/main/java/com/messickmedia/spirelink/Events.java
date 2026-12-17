@@ -192,12 +192,29 @@ public final class Events {
                 .then(Commands.literal("unlink").executes(c -> Spire.unlink(c.getSource().getPlayerOrException(), false) ? 1 : 0))
                 .then(Commands.literal("warp").then(Commands.argument("floor", IntegerArgumentType.integer(1, Floors.MAX))
                         .executes(c -> Spire.warp(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c, "floor")) ? 1 : 0)))
+                .then(Commands.literal("stats").executes(c -> stats(c.getSource().getPlayerOrException())))
+                .then(Commands.literal("skills").executes(c -> skills(c.getSource().getPlayerOrException())))
+                .then(Commands.literal("where").executes(c -> where(c.getSource().getPlayerOrException())))
+                .then(Commands.literal("reset").executes(c -> {
+                    c.getSource().sendSuccess(() -> Component.translatable("message.spirelink.reset_warn").withStyle(ChatFormatting.RED), false);
+                    return 1;
+                }).then(Commands.literal("confirm").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    if (Spire.data(p).shattered && Config.permadeath()) {
+                        c.getSource().sendFailure(Component.translatable("message.spirelink.reset_shattered"));
+                        return 0;
+                    }
+                    resetCharacter(p);
+                    return 1;
+                })))
                 .then(Commands.literal("party")
+                        .then(Commands.literal("list").executes(c -> partyList(c.getSource().getPlayerOrException())))
                         .then(Commands.literal("invite").then(Commands.argument("player", StringArgumentType.word())
                                 .executes(c -> { Party.invite(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "player")); return 1; })))
                         .then(Commands.literal("accept").executes(c -> { Party.accept(c.getSource().getPlayerOrException()); return 1; }))
                         .then(Commands.literal("leave").executes(c -> { Party.leave(c.getSource().getPlayerOrException()); return 1; }))));
 
+        registerAliases(e.getDispatcher());
         e.getDispatcher().register(Commands.literal("spireadmin").requires(s -> s.hasPermission(2))
                 .then(Commands.literal("floor").then(Commands.argument("floor", IntegerArgumentType.integer(1, Floors.MAX)).executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
@@ -223,6 +240,70 @@ public final class Events {
                     Net.sync(p);
                     return Command.SINGLE_SUCCESS;
                 })))
+                .then(Commands.literal("levelup").executes(c -> levelUp(c.getSource().getPlayerOrException(), 1))
+                        .then(Commands.argument("levels", IntegerArgumentType.integer(1, Progress.MAX_LEVEL)).executes(c ->
+                                levelUp(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c, "levels")))))
+                .then(Commands.literal("xp").then(Commands.argument("amount", IntegerArgumentType.integer(1)).executes(c -> {
+                    Progress.addXp(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c, "amount"));
+                    return 1;
+                })))
+                .then(Commands.literal("reset").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    ServerPlayer p = EntityArgument.getPlayer(c, "player");
+                    Spire.data(p).shattered = false;
+                    p.setGameMode(GameType.SURVIVAL);
+                    resetCharacter(p);
+                    c.getSource().sendSuccess(() -> Component.translatable("message.spirelink.reset_other", p.getDisplayName()), true);
+                    return 1;
+                })))
+                .then(Commands.literal("heal").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    p.setHealth(p.getMaxHealth());
+                    p.removeAllEffects();
+                    p.clearFire();
+                    return 1;
+                }))
+                .then(Commands.literal("cooldowns").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    Linker d = Spire.data(p);
+                    java.util.Arrays.fill(d.cooldown, 0);
+                    d.freezeTicks = 0; d.rollCooldown = 0; d.parryCooldown = 0;
+                    Net.sync(p);
+                    return 1;
+                }))
+                .then(Commands.literal("starter").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    ServerPlayer p = EntityArgument.getPlayer(c, "player");
+                    p.getPersistentData().putBoolean("spirelink_starter", false);
+                    starterKit(p);
+                    return 1;
+                })))
+                .then(Commands.literal("horde").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    if (!SpireLink.inSpire(p.level()) || Floors.floorAt(p.getX()) < 1) { c.getSource().sendFailure(Component.translatable("message.spirelink.need_floor")); return 0; }
+                    com.messickmedia.spirelink.world.Horde.start(p.serverLevel(), p, Floors.floorAt(p.getX()));
+                    return 1;
+                }))
+                .then(Commands.literal("elite").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    int f = Math.max(1, Floors.floorAt(p.getX()));
+                    Vec3 at = p.position().add(p.getLookAngle().multiply(6, 0, 6));
+                    com.messickmedia.spirelink.world.Elite.spawn(p.serverLevel(), com.messickmedia.spirelink.world.Elite.Kind.forTheme(com.messickmedia.spirelink.world.Theme.of(f)), f, at, false);
+                    return 1;
+                }))
+                .then(Commands.literal("rhazul").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    var r = ModRegistries.RHAZUL.get().create(p.level());
+                    if (r == null) return 0;
+                    r.setup(20);
+                    Vec3 at = p.position().add(p.getLookAngle().multiply(9, 0, 9));
+                    r.moveTo(at.x, p.getY(), at.z, p.getYRot() + 180, 0);
+                    p.level().addFreshEntity(r);
+                    return 1;
+                }))
+                .then(Commands.literal("build").then(Commands.argument("floor", IntegerArgumentType.integer(1, Floors.MAX)).executes(c -> {
+                    Spire.requestBuild(c.getSource().getServer(), IntegerArgumentType.getInteger(c, "floor"));
+                    c.getSource().sendSuccess(() -> Component.translatable("message.spirelink.building"), false);
+                    return 1;
+                })))
                 .then(Commands.literal("revive").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
                     ServerPlayer p = EntityArgument.getPlayer(c, "player");
                     Linker d = Spire.data(p);
@@ -246,6 +327,78 @@ public final class Events {
                     c.getSource().getPlayerOrException().getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(ModRegistries.LINK_VISOR.get()));
                     return Command.SINGLE_SUCCESS;
                 })));
+    }
+
+    private static void registerAliases(com.mojang.brigadier.CommandDispatcher<CommandSourceStack> d) {
+        d.register(Commands.literal("levelup").requires(s -> s.hasPermission(2))
+                .executes(c -> levelUp(c.getSource().getPlayerOrException(), 1))
+                .then(Commands.argument("levels", IntegerArgumentType.integer(1, Progress.MAX_LEVEL)).executes(c ->
+                        levelUp(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c, "levels")))));
+    }
+
+    private static int levelUp(ServerPlayer p, int levels) {
+        Linker d = Spire.data(p);
+        int target = Math.min(Progress.MAX_LEVEL, d.level + levels);
+        long need = 0;
+        for (int l = d.level; l < target; l++) need += Linker.xpFor(l);
+        Progress.addXp(p, Math.max(1, need - d.xp));
+        return 1;
+    }
+
+    /** A fresh start: level 1, floor 1, no skills slotted, unlinked back home, and a new starter kit. */
+    private static void resetCharacter(ServerPlayer p) {
+        if (SpireLink.inSpire(p.level())) Spire.unlink(p, true);
+        Linker d = Spire.data(p);
+        d.level = 1; d.xp = 0; d.highestFloor = 1; d.linked = false;
+        java.util.Arrays.fill(d.slots, "");
+        d.resetLive();
+        Party.leave(p);
+        Progress.applyStats(p);
+        p.setHealth(p.getMaxHealth());
+        p.getPersistentData().putBoolean("spirelink_starter", false);
+        starterKit(p);
+        p.sendSystemMessage(Component.translatable("message.spirelink.reset_done").withStyle(ChatFormatting.AQUA));
+        Net.sync(p);
+    }
+
+    private static int stats(ServerPlayer p) {
+        Linker d = Spire.data(p);
+        SpireState st = SpireState.get(p.server);
+        p.sendSystemMessage(Component.translatable("message.spirelink.stats_head").withStyle(ChatFormatting.AQUA));
+        p.sendSystemMessage(Component.translatable("message.spirelink.stats_line", d.level, d.xp, Linker.xpFor(d.level), Math.round(p.getMaxHealth()),
+                String.format("%.1f", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)),
+                d.highestFloor, st.cleared.cardinality(), Floors.MAX).withStyle(ChatFormatting.GRAY));
+        return 1;
+    }
+
+    private static int skills(ServerPlayer p) {
+        var wc = com.messickmedia.spirelink.combat.WeaponClass.of(p.getMainHandItem());
+        if (wc == null) { p.sendSystemMessage(Component.translatable("menu.spirelink.no_weapon").withStyle(ChatFormatting.GRAY)); return 0; }
+        Linker d = Spire.data(p);
+        for (var s : Skills.forClass(wc)) {
+            boolean ok = s.level() <= d.level;
+            p.sendSystemMessage(Component.translatable("skill.spirelink." + s.id()).withColor(ok ? s.color() : 0x6A7280)
+                    .append(Component.literal(ok ? "  " : "  (lv " + s.level() + ")").withStyle(ChatFormatting.DARK_GRAY)));
+        }
+        return 1;
+    }
+
+    private static int where(ServerPlayer p) {
+        if (!SpireLink.inSpire(p.level()) || Floors.floorAt(p.getX()) < 1) { p.sendSystemMessage(Component.translatable("message.spirelink.not_in_spire").withStyle(ChatFormatting.GRAY)); return 0; }
+        int f = Floors.floorAt(p.getX());
+        String zone = switch (Floors.zone(p.getX(), p.getY(), p.getZ())) { case Floors.TOWN -> "town"; case Floors.LABYRINTH -> "labyrinth"; case Floors.CHAMBER -> "chamber"; default -> "field"; };
+        p.sendSystemMessage(Component.translatable("message.spirelink.where", f, Component.translatable("theme.spirelink." + com.messickmedia.spirelink.world.Theme.of(f).id()),
+                Component.translatable("zone.spirelink." + zone), Spire.guardianName(f),
+                Component.translatable(SpireState.get(p.server).cleared.get(f) ? "message.spirelink.cleared_yes" : "message.spirelink.cleared_no")).withStyle(ChatFormatting.AQUA));
+        return 1;
+    }
+
+    private static int partyList(ServerPlayer p) {
+        var members = Party.members(p);
+        if (members.size() <= 1) { p.sendSystemMessage(Component.translatable("menu.spirelink.party_alone").withStyle(ChatFormatting.GRAY)); return 0; }
+        for (ServerPlayer m : members)
+            p.sendSystemMessage(Component.literal(m.getGameProfile().getName() + "  LV " + Spire.data(m).level + "  " + Math.round(m.getHealth()) + "/" + Math.round(m.getMaxHealth())).withStyle(ChatFormatting.AQUA));
+        return 1;
     }
 
     private static int status(CommandSourceStack src) throws com.mojang.brigadier.exceptions.CommandSyntaxException {

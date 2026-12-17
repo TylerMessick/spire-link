@@ -46,6 +46,12 @@ public final class Horde {
         NEXT.put(p.getUUID(), now + 20 * (240 + lvl.random.nextInt(120)));
         for (Run r : RUNS) if (r.player.equals(p.getUUID())) return;
         if (lvl.random.nextFloat() > 0.55F) return;
+        start(lvl, p, floor);
+    }
+
+    /** Starts a horde on a player right now (also used by /spireadmin horde). */
+    public static void start(ServerLevel lvl, ServerPlayer p, int floor) {
+        RUNS.removeIf(r -> r.player.equals(p.getUUID()));
         Run r = new Run(p.getUUID(), floor);
         r.timer = 60;
         RUNS.add(r);

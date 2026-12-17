@@ -66,6 +66,8 @@ public class SpireClient {
         Net.Sink.gesture = Gesture::accept;
         Net.Sink.screen = ClientState::screen;
         Net.Sink.roll = ClientState::roll;
+        Net.Sink.shop = s -> net.minecraft.client.Minecraft.getInstance().setScreen(new ShopScreen(s, net.minecraft.client.Minecraft.getInstance().screen instanceof ShopScreen));
+        Net.Sink.gain = ClientState::gain;
     }
 
     static void keys(RegisterKeyMappingsEvent e) {
@@ -74,6 +76,7 @@ public class SpireClient {
 
     static void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(ModRegistries.KAOS.get(), KaosRenderer::new);
+        e.registerEntityRenderer(ModRegistries.FOLK.get(), FolkRenderer::new);
         e.registerEntityRenderer(ModRegistries.RHAZUL.get(), RhazulRenderer::new);
         for (com.messickmedia.spirelink.entity.BeastKind k : com.messickmedia.spirelink.entity.BeastKind.values())
             e.registerEntityRenderer(ModRegistries.beast(k), ctx -> new BeastRenderer(ctx, k));
@@ -82,9 +85,10 @@ public class SpireClient {
 
     static void layers(EntityRenderersEvent.RegisterLayerDefinitions e) {
         e.registerLayerDefinition(KaosModel.LAYER, KaosParts::create);
+        e.registerLayerDefinition(FolkModel.LAYER, FolkModel::create);
         e.registerLayerDefinition(RhazulModel.LAYER, RhazulParts::create);
         for (com.messickmedia.spirelink.entity.BeastKind k : com.messickmedia.spirelink.entity.BeastKind.values())
-            e.registerLayerDefinition(BeastRenderer.layer(k), BeastLayers.BY_ID.get(k.id));
+            e.registerLayerDefinition(BeastRenderer.layer(k), BeastLayers.BY_ID.get(k.base));
     }
 
     static void hud(RegisterGuiLayersEvent e) {

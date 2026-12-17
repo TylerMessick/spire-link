@@ -17,14 +17,14 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-/** Linkweave armour. Wearing all four pieces adds the set bonus: faster footwork and slow regeneration outside fights. */
+/** Starter leathers. Wearing jerkin, trousers and boots adds the set bonus: faster footwork and slow regeneration outside fights. */
 public class LinkweaveArmor extends ArmorItem {
     public LinkweaveArmor(Holder<ArmorMaterial> material, ArmorItem.Type type, Item.Properties props) {
         super(material, type, props);
     }
 
     public static boolean fullSet(Player p) {
-        for (EquipmentSlot s : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET})
+        for (EquipmentSlot s : new EquipmentSlot[]{EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET})
             if (!(p.getItemBySlot(s).getItem() instanceof LinkweaveArmor)) return false;
         return true;
     }

@@ -233,6 +233,7 @@ public class LinkMenuScreen extends Screen {
         var p = minecraft.player;
         line(g, y, Component.translatable("menu.spirelink.level"), Component.literal(String.valueOf(h.level()))); y += 13;
         line(g, y, Component.translatable("menu.spirelink.xp"), Component.literal(h.xp() + " / " + h.xpNext())); y += 13;
+        line(g, y, Component.translatable("menu.spirelink.points"), Component.literal(String.format("%,d", h.points()))); y += 13;
         line(g, y, Component.translatable("menu.spirelink.hp"), Component.literal(Math.round(p.getHealth()) + " / " + Math.round(p.getMaxHealth()))); y += 13;
         line(g, y, Component.translatable("menu.spirelink.attack"), Component.literal(String.format("%.1f", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)))); y += 13;
         line(g, y, Component.translatable("menu.spirelink.highest"), Component.literal(String.valueOf(h.highest()))); y += 13;

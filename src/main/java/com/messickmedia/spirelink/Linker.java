@@ -18,6 +18,8 @@ public class Linker implements INBTSerializable<CompoundTag> {
     public String returnDim = "minecraft:overworld";
     public double rx, ry = 80, rz;
     public long linkedAt;
+    /** The Spire's currency, won from bosses, mini-bosses and hordes and spent at village merchants. */
+    public int points;
 
     // live, not saved
     public final int[] cooldown = new int[3];
@@ -54,6 +56,7 @@ public class Linker implements INBTSerializable<CompoundTag> {
         t.putString("rdim", returnDim);
         t.putDouble("rx", rx); t.putDouble("ry", ry); t.putDouble("rz", rz);
         t.putLong("since", linkedAt);
+        t.putInt("points", points);
         return t;
     }
 
@@ -68,5 +71,6 @@ public class Linker implements INBTSerializable<CompoundTag> {
         if (t.contains("rdim", Tag.TAG_STRING)) returnDim = t.getString("rdim");
         rx = t.getDouble("rx"); ry = t.getDouble("ry"); rz = t.getDouble("rz");
         linkedAt = t.getLong("since");
+        points = t.getInt("points");
     }
 }

@@ -49,6 +49,14 @@ public final class ClientState {
         }
     }
 
+    /** Recent point gains, newest last: {amount, startMs}. */
+    public static final java.util.List<long[]> gains = new java.util.ArrayList<>();
+
+    public static void gain(Net.Gain g) {
+        gains.add(new long[]{g.amount(), now()});
+        if (gains.size() > 4) gains.remove(0);
+    }
+
     public static void accept(Net.Boss b) {
         boss = b.active() ? b : null;
         bossSeen = now();

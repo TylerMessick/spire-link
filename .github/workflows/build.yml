@@ -58,7 +58,7 @@ jobs:
         run: |
           chmod +x gradlew
           mkdir -p run && echo "eula=true" > run/eula.txt
-          timeout 420 ./gradlew runServer --no-daemon > server-gradle.log 2>&1 || true
+          timeout 1500 ./gradlew runServer --no-daemon > server-gradle.log 2>&1 || true
       - name: Client smoke test
         continue-on-error: true
         env:

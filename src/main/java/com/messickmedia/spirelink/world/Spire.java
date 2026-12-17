@@ -422,9 +422,12 @@ public final class Spire {
                     title(p, Component.translatable("title.spirelink.congrats").withStyle(ChatFormatting.WHITE),
                             Component.translatable("title.spirelink.cleared_sub", floor), 6, 70, 24);
                     com.messickmedia.spirelink.combat.Progress.addXp(p, 200 + 90L * floor);
+                    int pts = floor == 10 ? 400 : floor == 20 ? 900 : 60 + 15 * floor;
+                    if (p == lastHit) pts += pts / 4;
+                    Points.award(p, pts, guardianName(floor));
                 }
             }
-            if (lastHit != null) {
+            if (lastHit != null && Floors.bossFloor(floor)) {
                 lastHit.sendSystemMessage(Component.translatable("message.spirelink.last_attack").withStyle(ChatFormatting.GOLD));
                 lastHit.getInventory().placeItemBackInInventory(com.messickmedia.spirelink.item.Loot.lastAttack(floor));
             }

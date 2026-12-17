@@ -28,7 +28,7 @@ import java.util.List;
  */
 public final class FloorGen {
     private static final int FLAGS = 2 | 16;
-    private static final int ROWS_PER_TICK = 3;
+    private static final int ROWS_PER_TICK = 2;
 
     private final ServerLevel level;
     private final int floor, cx, seed;
@@ -38,8 +38,10 @@ public final class FloorGen {
     private final int span;
     private int stage, row;
     private boolean done;
-    /** Where the village quartermaster stands (world). */
-    private BlockPos merchantAt;
+    /** Villagers to place once the floor is built: {rel, y, z, role, variant, homeRel, homeZ, radius}. */
+    private final List<int[]> people = new ArrayList<>();
+    /** Island area relative to a radius-100 floor; feature and flora counts scale with it. */
+    private final double area;
 
     public FloorGen(ServerLevel level, int floor) {
         this.level = level;
@@ -50,6 +52,7 @@ public final class FloorGen {
         this.L = Floors.layout(floor);
         this.rand = RandomSource.create(seed);
         this.span = L.radius() + (L.has(Feature.SATELLITES) ? 40 : 10);
+        this.area = Math.pow(L.radius() / 100.0, 2);
         this.row = -span;
     }
 
@@ -75,7 +78,7 @@ public final class FloorGen {
             case 4 -> { chamber(); stage++; }
             case 5 -> { road(); stage++; }
             case 6 -> { field(); stage++; }
-            case 7 -> { Waystation.spawnQuartermaster(level, floor, merchantAt); stage++; }
+            case 7 -> { Waystation.populate(level, floor, people, this::wx); stage++; }
             default -> done = true;
         }
     }
@@ -278,56 +281,135 @@ public final class FloorGen {
     // ------------------------------------------------------------------ town
 
     private void town() {
-        int tx = L.townX(), tz = L.townZ(), y = Floors.Y;
-        for (int dx = -Floors.TOWN_R; dx <= Floors.TOWN_R; dx++) {
-            for (int dz = -Floors.TOWN_R; dz <= Floors.TOWN_R; dz++) {
+        int tx = L.townX(), tz = L.townZ(), y = Floors.Y, R = Floors.TOWN_R;
+        for (int dx = -R; dx <= R; dx++) {
+            for (int dz = -R; dz <= R; dz++) {
                 double d = Math.hypot(dx, dz);
-                if (d > Floors.TOWN_R) continue;
+                if (d > R) continue;
+                boolean spoke = Math.abs(dz) <= 1 || Math.abs(dx) <= 1;
                 Block b;
                 if (d < 4.5) b = t.accent();
-                else if (Math.abs(d - 8) < 0.6 || Math.abs(d - 15) < 0.6) b = t.brickAlt();
-                else if (d < 15.5) b = t.path();
+                else if (Math.abs(d - 9) < 0.6 || Math.abs(d - 19) < 0.6) b = t.brickAlt();
+                else if (d < 19.5) b = Floors.hash(seed + 11, dx, dz) < 0.12 ? t.brickAlt() : t.path();
+                else if (spoke) b = t.path();
                 else b = t.top();
                 set(tx + dx, y, tz + dz, b);
-                for (int k = 1; k <= 7; k++) set(tx + dx, y + k, tz + dz, Blocks.AIR);
-                // the town sits on solid ground even over a river or a valley
-                for (int k = 1; k <= 6 && get(tx + dx, y - k, tz + dz).isAir(); k++) set(tx + dx, y - k, tz + dz, t.stone());
+                for (int k = 1; k <= 9; k++) set(tx + dx, y + k, tz + dz, Blocks.AIR);
+                for (int k = 1; k <= 8 && get(tx + dx, y - k, tz + dz).isAir(); k++) set(tx + dx, y - k, tz + dz, k == 1 ? t.sub() : t.stone());
             }
         }
+        // waycrystal plinth
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
             set(tx + dx, y + 1, tz + dz, Math.abs(dx) == 2 || Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
             set(tx + dx, y + 2, tz + dz, Math.abs(dx) + Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
         set(tx, y + 3, tz, t.brick());
         set(tx, y + 4, tz, t.glow());
-        // cottages: four, five or six, turned to face the plaza
-        int houses = 4 + floor % 3;
-        for (int i = 0; i < houses; i++) {
-            double a = Math.PI / 4 + i * Math.PI * 2 / houses + floor * 0.3;
-            int hx = tx + (int) Math.round(Math.cos(a) * 13), hz = tz + (int) Math.round(Math.sin(a) * 13);
-            if (Math.abs(hz - tz) < 4 && Math.cos(a) > 0) continue; // keep the road east clear
-            cottage(hx, y + 1, hz, -Integer.signum((int) Math.round(Math.cos(a) * 10)));
+        // market: four stalls on the diagonals, the merchant at one, vendors and wares at the rest
+        Block[][] canopies = {{Blocks.RED_WOOL, Blocks.WHITE_WOOL}, {Blocks.BLUE_WOOL, Blocks.WHITE_WOOL}, {Blocks.YELLOW_WOOL, Blocks.BROWN_WOOL}, {Blocks.GREEN_WOOL, Blocks.WHITE_WOOL}};
+        for (int i = 0; i < 4; i++) {
+            double a = Math.PI / 4 + i * Math.PI / 2;
+            int sx = tx + (int) Math.round(Math.cos(a) * 13), sz = tz + (int) Math.round(Math.sin(a) * 13);
+            stall(sx, y + 1, sz, Integer.signum(tx - sx), Integer.signum(tz - sz), canopies[(i + floor) % 4], i);
+            if (i == 2) people.add(new int[]{sx, y + 1, sz, 1, 0, sx, sz, 1});
+            else people.add(new int[]{sx, y + 1, sz, 0, i + floor, sx, sz, 2});
         }
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4 + Math.PI / 8;
-            int lx = tx + (int) Math.round(Math.cos(a) * 18.5), lz = tz + (int) Math.round(Math.sin(a) * 18.5);
+        well(tx - 6, y + 1, tz + 6 - (floor % 2) * 12);
+        // houses and gardens on the outer ring, leaving the four roads clear
+        int[] slotDeg = {30, 60, 120, 150, 210, 240, 300, 330};
+        for (int i = 0; i < slotDeg.length; i++) {
+            double a = Math.toRadians(slotDeg[i] + (floor * 7 % 11) - 5);
+            int hx = tx + (int) Math.round(Math.cos(a) * 26), hz = tz + (int) Math.round(Math.sin(a) * 26);
+            if ((i + floor) % 4 == 1) garden(hx, y, hz);
+            else cottage(hx, y + 1, hz, Integer.signum(tx - hx));
+        }
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6 + Math.PI / 12;
+            int lx = tx + (int) Math.round(Math.cos(a) * 21), lz = tz + (int) Math.round(Math.sin(a) * 21);
             set(lx, y + 1, lz, t.brick());
             set(lx, y + 2, lz, Blocks.DARK_OAK_FENCE);
             set(lx, y + 3, lz, Blocks.DARK_OAK_FENCE);
             set(lx, y + 4, lz, t.glow());
         }
-        // the quartermaster's stall
-        int sx = tx - 6, sz = tz + 7;
-        for (int dx = -1; dx <= 1; dx++) {
-            set(sx + dx, y + 1, sz - 1, t.planks());
-            set(sx + dx, y + 4, sz - 1, slab(t.roof(), SlabType.BOTTOM));
-            set(sx + dx, y + 4, sz, slab(t.roof(), SlabType.BOTTOM));
-            set(sx + dx, y + 4, sz + 1, slab(t.roof(), SlabType.BOTTOM));
+        // a cooking fire with benches, and guards at the road out
+        int fx = tx + 6, fz = tz - 6 + (floor % 2) * 12;
+        set(fx, y + 1, fz, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true));
+        for (int[] o : new int[][]{{2, 0}, {-2, 0}, {0, 2}, {0, -2}}) set(fx + o[0], y + 1, fz + o[1], log(t.log(), o[0] == 0 ? Direction.Axis.X : Direction.Axis.Z));
+        for (int i = 0; i < 9; i++) {
+            double a = rand.nextDouble() * Math.PI * 2, d = 6 + rand.nextDouble() * 12;
+            int px = tx + (int) Math.round(Math.cos(a) * d), pz = tz + (int) Math.round(Math.sin(a) * d);
+            people.add(new int[]{px, y + 1, pz, 0, rand.nextInt(64), tx, tz, 24});
         }
-        set(sx - 1, y + 2, sz + 1, Blocks.DARK_OAK_FENCE); set(sx - 1, y + 3, sz + 1, Blocks.DARK_OAK_FENCE);
-        set(sx + 1, y + 2, sz + 1, Blocks.DARK_OAK_FENCE); set(sx + 1, y + 3, sz + 1, Blocks.DARK_OAK_FENCE);
-        set(sx, y + 3, sz, hangingLantern());
-        merchantAt = new BlockPos(wx(sx), y + 1, sz);
+        for (int s : new int[]{-3, 3}) people.add(new int[]{tx + R - 3, y + 1, tz + s, 2, 0, tx + R - 3, tz + s, 2});
+    }
+
+    /** A market stall: corner posts, striped canopy, a counter on the two plaza-facing sides, barrels and a lantern. */
+    private void stall(int x0, int y, int z0, int fx, int fz, Block[] canopy, int kind) {
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
+            if (corner) for (int k = 0; k < 3; k++) set(x0 + dx, y + k, z0 + dz, Blocks.DARK_OAK_FENCE);
+            set(x0 + dx, y + 3, z0 + dz, ((dx + 2) % 2 == 0 ? canopy[0] : canopy[1]));
+            boolean counter = (dx == 2 * fx && Math.abs(dz) <= 1) || (dz == 2 * fz && Math.abs(dx) <= 1);
+            if (counter) set(x0 + dx, y, z0 + dz, slab(t.planks() == Blocks.SPRUCE_PLANKS ? Blocks.SPRUCE_SLAB : Blocks.OAK_SLAB, SlabType.TOP));
+        }
+        set(x0, y + 2, z0, hangingLantern());
+        set(x0 - fx * 2, y, z0 - fz * 1, Blocks.BARREL);
+        set(x0 - fx * 1, y, z0 - fz * 2, kind == 1 ? Blocks.HAY_BLOCK : kind == 3 ? Blocks.COMPOSTER : Blocks.BARREL);
+    }
+
+    private void well(int x0, int y, int z0) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            boolean rim = Math.abs(dx) == 1 || Math.abs(dz) == 1;
+            set(x0 + dx, y - 1, z0 + dz, rim ? t.brick() : Blocks.WATER);
+            set(x0 + dx, y, z0 + dz, rim ? t.brick().defaultBlockState() : Blocks.AIR.defaultBlockState());
+            if (Math.abs(dx) == 1 && Math.abs(dz) == 1) { set(x0 + dx, y + 1, z0 + dz, Blocks.DARK_OAK_FENCE); set(x0 + dx, y + 2, z0 + dz, Blocks.DARK_OAK_FENCE); }
+            set(x0 + dx, y + 3, z0 + dz, slab(t.roof(), SlabType.BOTTOM));
+        }
+        set(x0, y - 2, z0, Blocks.WATER);
+        set(x0, y + 2, z0, hangingLantern());
+    }
+
+    private void garden(int x0, int y, int z0) {
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
+            boolean edge = Math.abs(dx) == 3 || Math.abs(dz) == 3;
+            if (edge) { set(x0 + dx, y, z0 + dz, log(t.log(), Math.abs(dx) == 3 ? Direction.Axis.Z : Direction.Axis.X)); continue; }
+            if (dx == 0 && dz == 0) { set(x0, y, z0, Blocks.WATER); continue; }
+            set(x0 + dx, y, z0 + dz, Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE, 7));
+            Block crop = (dx + floor) % 3 == 0 ? Blocks.CARROTS : (dx + floor) % 3 == 1 ? Blocks.WHEAT : Blocks.POTATOES;
+            BlockState cs = crop.defaultBlockState();
+            if (cs.hasProperty(net.minecraft.world.level.block.CropBlock.AGE)) cs = cs.setValue(net.minecraft.world.level.block.CropBlock.AGE, 4 + rand.nextInt(4));
+            set(x0 + dx, y + 1, z0 + dz, cs);
+        }
+        set(x0 + 3, y + 1, z0 + 3, Blocks.LANTERN);
+        set(x0 - 3, y + 1, z0 - 3, Blocks.DARK_OAK_FENCE);
+        set(x0 - 3, y + 2, z0 - 3, Blocks.CARVED_PUMPKIN);
+    }
+
+    /** A travellers' camp out in the field: a canvas tent, a fire, log seats and a couple of folk resting. */
+    private void camp() {
+        int[] p = randomFieldSpot(22, 7);
+        if (p == null) return;
+        int x0 = p[0], z0 = p[1], y = surface(x0, z0);
+        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++) {
+            if (dx * dx + dz * dz > 30) continue;
+            set(x0 + dx, y, z0 + dz, Floors.hash(seed + 31, x0 + dx, z0 + dz) < 0.5 ? Blocks.COARSE_DIRT : t.top());
+            for (int k = 1; k <= 5; k++) set(x0 + dx, y + k, z0 + dz, Blocks.AIR);
+            for (int k = 1; k <= 6 && get(x0 + dx, y - k, z0 + dz).isAir(); k++) set(x0 + dx, y - k, z0 + dz, t.sub());
+        }
+        Block cloth = new Block[]{Blocks.WHITE_WOOL, Blocks.LIGHT_GRAY_WOOL, Blocks.BROWN_WOOL}[rand.nextInt(3)];
+        for (int l = -2; l <= 2; l++) {
+            set(x0 - 3, y + 1, z0 + l, cloth); set(x0 + 1, y + 1, z0 + l, cloth);
+            set(x0 - 2, y + 2, z0 + l, cloth); set(x0, y + 2, z0 + l, cloth);
+            set(x0 - 1, y + 3, z0 + l, cloth);
+        }
+        set(x0 - 1, y + 1, z0 - 2, Blocks.AIR);
+        set(x0 - 1, y + 1, z0 + 1, Blocks.CHEST);
+        Waystation.fillChest(level, new BlockPos(wx(x0 - 1), y + 1, z0 + 1), floor, rand, false);
+        set(x0 + 3, y + 1, z0 + 3, Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true));
+        set(x0 + 5, y + 1, z0 + 3, log(t.log(), Direction.Axis.Z));
+        set(x0 + 3, y + 1, z0 + 5, log(t.log(), Direction.Axis.X));
+        people.add(new int[]{x0 + 4, y + 1, z0 + 1, 0, rand.nextInt(64), x0 + 2, z0 + 2, 5});
+        if (rand.nextBoolean()) people.add(new int[]{x0 + 1, y + 1, z0 + 4, 0, rand.nextInt(64), x0 + 2, z0 + 2, 5});
     }
 
     private void cottage(int x0, int y, int z0, int face) {
@@ -515,14 +597,15 @@ public final class FloorGen {
     }
 
     private void features() {
-        if (L.has(Feature.LAKE)) lake();
+        if (L.has(Feature.LAKE)) for (int i = 0; i < 2; i++) lake();
+        for (int i = 0; i < 3; i++) camp();
         if (L.has(Feature.SATELLITES)) bridges();
-        if (L.has(Feature.RUINS)) for (int i = 0; i < 5; i++) ruin(i == 0);
-        if (L.has(Feature.PILLARS)) for (int i = 0; i < 12; i++) pillar();
-        if (L.has(Feature.CRYSTALS)) for (int i = 0; i < 16; i++) crystal();
-        if (L.has(Feature.GRAVEYARD)) graveyard();
-        if (L.has(Feature.LAVA_POOLS)) for (int i = 0; i < 6; i++) lavaPool();
-        if (L.has(Feature.GEYSERS)) for (int i = 0; i < 8; i++) geyser();
+        if (L.has(Feature.RUINS)) for (int i = 0; i < (int) (5 * area * 0.7); i++) ruin(i % 3 == 0);
+        if (L.has(Feature.PILLARS)) for (int i = 0; i < (int) (12 * area * 0.7); i++) pillar();
+        if (L.has(Feature.CRYSTALS)) for (int i = 0; i < (int) (16 * area * 0.7); i++) crystal();
+        if (L.has(Feature.GRAVEYARD)) { graveyard(); graveyard(); }
+        if (L.has(Feature.LAVA_POOLS)) for (int i = 0; i < (int) (6 * area * 0.7); i++) lavaPool();
+        if (L.has(Feature.GEYSERS)) for (int i = 0; i < (int) (8 * area * 0.7); i++) geyser();
         if (L.has(Feature.CLIFFS)) for (double[] c : cliffs()) {
             int x = (int) c[0], z = (int) c[1];
             int y = surface(x, z) + 1;
@@ -676,9 +759,9 @@ public final class FloorGen {
     // ------------------------------------------------------------------ field
 
     private void field() {
-        int targetTrees = L.has(Feature.ORCHARD) ? 76 : t.tree() == Theme.Tree.FUNGUS ? 24 : 34;
+        int targetTrees = (int) ((L.has(Feature.ORCHARD) ? 76 : t.tree() == Theme.Tree.FUNGUS ? 24 : 34) * area);
         int placed = 0, tries = 0;
-        while (placed < targetTrees && tries++ < 1400) {
+        while (placed < targetTrees && tries++ < targetTrees * 40) {
             int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
             if (inside(rel, z) < 8 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 6) continue;
             int y = surface(rel, z);
@@ -686,12 +769,12 @@ public final class FloorGen {
             tree(rel, y + 1, z);
             placed++;
         }
-        for (int i = 0; i < 26; i++) {
+        for (int i = 0; i < (int) (26 * area); i++) {
             int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
             if (inside(rel, z) < 5 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 5) continue;
             rock(rel, surface(rel, z), z);
         }
-        for (int i = 0; i < 1100; i++) {
+        for (int i = 0; i < (int) (1100 * area); i++) {
             int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
             if (inside(rel, z) < 2 || flatness(rel, z) > 0.2) continue;
             int y = surface(rel, z) + 1;

@@ -59,6 +59,7 @@ public final class Hud {
                 banner(g, mc, h, pt);
             }
             skills(g, mc, h, pt);
+            points(g, mc, h);
         }
         boss(g, mc, pt);
         transitions(g, mc, pt);
@@ -225,6 +226,28 @@ public final class Hud {
             g.pose().popPose();
             String d = dist + "m";
             g.drawString(mc.font, d, ax + 7, y + 1, 0xFF9AA8BC, false);
+        }
+    }
+
+    /** Point balance under the plate, with "+N P" tickers floating up when a boss pays out. */
+    private static void points(GuiGraphics g, Minecraft mc, Net.Hud h) {
+        int x = 10, y = 42 + (h.party().isEmpty() ? 0 : h.party().size() * 14 + 4);
+        String s = String.format("%,d P", h.points());
+        int w = mc.font.width(s) + 22;
+        slant(g, x, y, w, 12, 3, 0x90101620);
+        g.fill(x + 6, y + 3, x + 12, y + 9, 0xFFFFC94A);
+        g.fill(x + 7, y + 4, x + 11, y + 8, 0xFFFFE9A0);
+        g.drawString(mc.font, s, x + 16, y + 2, 0xFFFFE08A, true);
+        long now = ClientState.now();
+        int i = 0;
+        for (long[] gn : ClientState.gains) {
+            long age = now - gn[1];
+            if (age > 2600) continue;
+            float t = age / 2600F;
+            int a = Math.round(255 * (1 - t * t));
+            if (a < 8) continue;
+            g.drawString(mc.font, "+" + gn[0] + " P", x + w + 6, y + 2 - Math.round(t * 18) - i * 10, (a << 24) | 0xFFD84A, true);
+            i++;
         }
     }
 

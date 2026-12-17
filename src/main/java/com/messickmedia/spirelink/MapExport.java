@@ -24,7 +24,7 @@ public final class MapExport {
             int[] rgb = new int[size * size];
             for (int x = 0; x < size; x++) for (int z = 0; z < size; z++) {
                 int wx = cx - R + x, wz = -R + z;
-                int y = lvl.getHeight(Heightmap.Types.WORLD_SURFACE, wx, wz) - 1;
+                int y = lvl.getChunk(wx >> 4, wz >> 4).getHeight(Heightmap.Types.WORLD_SURFACE, wx & 15, wz & 15);
                 int c = 0x0B1018;
                 if (y > lvl.getMinBuildHeight()) {
                     BlockPos p = new BlockPos(wx, y, wz);

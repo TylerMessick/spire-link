@@ -30,6 +30,18 @@ public final class Loot {
         return w(pool[Math.floorMod(floor * 7, pool.length)]);
     }
 
+    /** The eight blades a floor's merchant stocks: most of this tier's pool, plus the next tier's best as a goal. */
+    public static java.util.List<ItemStack> stock(int floor) {
+        java.util.List<ItemStack> out = new java.util.ArrayList<>();
+        String[] pool = TIERS[tier(floor)];
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        for (int i = 0; ids.size() < 6 && i < pool.length; i++) ids.add(pool[Math.floorMod(floor * 3 + i, pool.length)]);
+        String[] up = TIERS[Math.min(3, tier(floor) + 1)];
+        for (int i = 0; ids.size() < 8 && i < up.length; i++) ids.add(up[Math.floorMod(floor * 5 + i, up.length)]);
+        for (String id : ids) out.add(w(id));
+        return out;
+    }
+
     public static ItemStack common(int floor, RandomSource r) {
         String[] pool = TIERS[tier(floor)];
         return w(pool[r.nextInt(pool.length)]);

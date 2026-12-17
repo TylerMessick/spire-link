@@ -71,7 +71,7 @@ public final class Horde {
                 if (!r.alive.isEmpty()) continue;
                 // cleared
                 Spire.title(p, Component.translatable("title.spirelink.horde_clear").withStyle(ChatFormatting.GOLD), Component.empty(), 4, 40, 12);
-                for (ServerPlayer o : lvl.players()) if (o.distanceToSqr(p) < 40 * 40) Progress.addXp(o, 60 + 30L * r.floor);
+                for (ServerPlayer o : lvl.players()) if (o.distanceToSqr(p) < 40 * 40) { Progress.addXp(o, 60 + 30L * r.floor); Points.award(o, 15 + 4 * r.floor, Component.translatable("title.spirelink.horde_clear")); }
                 p.getInventory().placeItemBackInInventory(new ItemStack(ModRegistries.MEND_CRYSTAL.get(), 2));
                 p.getInventory().placeItemBackInInventory(new ItemStack(ModRegistries.RECALL_CRYSTAL.get()));
                 lvl.playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1F, 0.8F);

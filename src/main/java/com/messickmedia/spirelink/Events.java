@@ -74,17 +74,16 @@ public final class Events {
         Net.sync(p);
     }
 
-    /** Everyone's first join: a Link Visor, the Linkweave set (worn), a Wayfarer Blade and a few crystals. Once per player. */
+    /** Everyone's first join: a Link Visor, the starter leathers (worn), a plain Wayfarer Blade and a few crystals. Once per player. */
     private static void starterKit(ServerPlayer p) {
         var tag = p.getPersistentData();
         if (tag.getBoolean("spirelink_starter")) return;
         tag.putBoolean("spirelink_starter", true);
         var inv = p.getInventory();
-        net.minecraft.world.entity.EquipmentSlot[] slots = {net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+        net.minecraft.world.entity.EquipmentSlot[] slots = {net.minecraft.world.entity.EquipmentSlot.CHEST,
                 net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
-        net.minecraft.world.item.Item[] armour = {ModRegistries.LINKWEAVE_CIRCLET.get(), ModRegistries.LINKWEAVE_COAT.get(),
-                ModRegistries.LINKWEAVE_GREAVES.get(), ModRegistries.LINKWEAVE_BOOTS.get()};
-        for (int i = 0; i < 4; i++) {
+        net.minecraft.world.item.Item[] armour = {ModRegistries.LINKWEAVE_COAT.get(), ModRegistries.LINKWEAVE_GREAVES.get(), ModRegistries.LINKWEAVE_BOOTS.get()};
+        for (int i = 0; i < 3; i++) {
             net.minecraft.world.item.ItemStack piece = new net.minecraft.world.item.ItemStack(armour[i]);
             if (p.getItemBySlot(slots[i]).isEmpty()) p.setItemSlot(slots[i], piece);
             else inv.placeItemBackInInventory(piece);
@@ -163,9 +162,6 @@ public final class Events {
         Entity killer = e.getSource().getEntity();
         if (killer instanceof ServerPlayer p && p != victim && !(victim instanceof Kaos)) {
             Progress.onKill(p, victim);
-            // the Spire pays in emeralds: spend them at any town's quartermaster
-            if (SpireLink.inSpire(victim.level()) && victim.getTags().contains(Spire.FIELD_TAG) && victim.getRandom().nextFloat() < 0.3F)
-                victim.spawnAtLocation(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 1 + victim.getRandom().nextInt(2)));
         }
         if (victim instanceof ServerPlayer dead && SpireLink.inSpire(dead.level())) shatter(dead);
         if (victim.level() instanceof ServerLevel sl && com.messickmedia.spirelink.world.Elite.isElite(victim))
@@ -260,6 +256,26 @@ public final class Events {
                     c.getSource().sendSuccess(() -> Component.translatable("message.spirelink.reset_other", p.getDisplayName()), true);
                     return 1;
                 })))
+                .then(Commands.literal("points").then(Commands.argument("amount", com.mojang.brigadier.arguments.IntegerArgumentType.integer(-100000, 100000)).executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    int n = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "amount");
+                    Linker d0 = Spire.data(p);
+                    d0.points = Math.max(0, d0.points + n);
+                    Net.sync(p);
+                    c.getSource().sendSuccess(() -> Component.translatable("message.spirelink.points_set", d0.points), true);
+                    return 1;
+                })))
+                .then(Commands.literal("village").executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    int f = Math.max(1, Floors.floorAt(p.getX()));
+                    var fk = ModRegistries.FOLK.get().create(p.serverLevel());
+                    if (fk != null) {
+                        fk.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot() + 180, 0);
+                        fk.setup(f, com.messickmedia.spirelink.entity.Folk.MERCHANT, 0, p.blockPosition(), 2);
+                        p.serverLevel().addFreshEntity(fk);
+                    }
+                    return 1;
+                }))
                 .then(Commands.literal("heal").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
                     p.setHealth(p.getMaxHealth());
@@ -354,7 +370,7 @@ public final class Events {
     private static void resetCharacter(ServerPlayer p) {
         if (SpireLink.inSpire(p.level())) Spire.unlink(p, true);
         Linker d = Spire.data(p);
-        d.level = 1; d.xp = 0; d.highestFloor = 1; d.linked = false;
+        d.level = 1; d.xp = 0; d.highestFloor = 1; d.linked = false; d.points = 0;
         java.util.Arrays.fill(d.slots, "");
         d.resetLive();
         Party.leave(p);
@@ -373,6 +389,7 @@ public final class Events {
         p.sendSystemMessage(Component.translatable("message.spirelink.stats_line", d.level, d.xp, Linker.xpFor(d.level), Math.round(p.getMaxHealth()),
                 String.format("%.1f", p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)),
                 d.highestFloor, st.cleared.cardinality(), Floors.MAX).withStyle(ChatFormatting.GRAY));
+        p.sendSystemMessage(Component.translatable("message.spirelink.stats_points", d.points).withStyle(ChatFormatting.GOLD));
         return 1;
     }
 
@@ -436,9 +453,12 @@ public final class Events {
                     for (int f = 1; f <= Floors.MAX; f++) all &= Spire.isBuilt(server, f);
                     if (all) {
                         for (int f = 1; f <= Floors.MAX; f++) MapExport.write(lvl, f);
+                        var town1 = Floors.town(1);
+                        int folk = lvl.getEntitiesOfClass(com.messickmedia.spirelink.entity.Folk.class, new net.minecraft.world.phys.AABB(town1.x - 60, town1.y - 20, town1.z - 60, town1.x + 60, town1.y + 20, town1.z + 60)).size();
+                        SpireLink.LOG.info("SPIRELINK SELFTEST village floor 1 folk={} radius={} offers={}", folk, Floors.layout(1).radius(), com.messickmedia.spirelink.world.Shop.offers(1).size());
                         SpireLink.LOG.info("SPIRELINK SELFTEST floors built: crystal block {}", lvl.getBlockState(Floors.crystal(1).above(3)));
                         stage = 2;
-                    } else if (++wait > 20 * 300) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL floor build timeout"); stage = -1; }
+                    } else if (++wait > 20 * 1200) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL floor build timeout"); stage = -1; }
                 }
                 case 2 -> {
                     kaos = ModRegistries.KAOS.get().create(lvl);

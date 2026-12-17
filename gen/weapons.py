@@ -333,27 +333,23 @@ def skyreach_spear():
 
 
 def wayfarer_blade():
-    """The starter sword: clean steel with a cyan link-line down the fuller and a small visor-blue gem."""
+    """The starter sword: a plain one-handed steel blade, leather grip, straight iron guard. Nothing fancy."""
     w = W()
-    w.c(0, -6, 3, 2, 3, "steel_dark")
-    w.c(0, -5.5, 1, 1, 1, "gem_blue", "gem", cz=-1.6)
-    w.c(0, -4, 2, 7, 2, "wrap_blue")
-    for y in (-2, 1):
-        w.c(0, y, 2.4, 0.6, 2.4, "steel_light")
-    w.c(0, 3, 8, 1.5, 2, "steel")
+    w.c(0, -6, 2.6, 2, 2.6, "iron_dark")                 # round-ish pommel
+    w.c(0, -5.2, 3.2, 0.8, 1.8, "steel_dark")
+    w.c(0, -4, 2, 7, 2, "leather")                       # leather grip
+    for y in (-3, -1, 1):
+        w.c(0, y, 2.2, 0.5, 2.2, "leather_dk")           # wrap ridges
+    w.c(0, 3, 7, 1.2, 2, "iron_dark")                    # straight bar guard
+    w.c(0, 3.2, 2.4, 1.6, 2.4, "steel_dark")
+    w.c(0, 4.3, 3, 16, 1, "steel")                       # blade
+    w.c(0, 5, 1, 13, 1.08, "steel_dark")                 # fuller
+    w.c(0, 5.5, 0.3, 12, 1.12, "g_ice", "glow")          # only lights during a sword skill
     for s in (-1, 1):
-        w.box(s * 4 - 0.5, 3.5, -0.5, 1, 1.5, 1, "steel_light")      # upturned tips
-    w.c(0, 3.4, 1, 1, 1, "gem_blue", "gem", cz=-1.1)
-    w.c(0, 4.5, 3, 16, 1, "steel_light")
-    w.c(0, 5, 1, 14, 1.1, "steel_dark")
-    w.c(0, 5.5, 0.4, 13, 1.15, "g_ice", "glow")
-    for s in (-1, 1):
-        w.box(s * 1.5 - (1 if s > 0 else 0) + (0.5 if s > 0 else 0) - 0.5 + (0 if s > 0 else 0.5), 4.5, -0.5, 0.5, 16, 1.02, "edge")
-    tip(w, 20.5, 3, "steel_light")
+        w.box(-1.5 if s < 0 else 1.0, 4.3, -0.5, 0.5, 16, 1.02, "edge")
+    tip(w, 20.3, 3, "steel")
     return w, {"len": 29}
 
-
-# --------------------------------------------------------------------- parametric families for the second armoury
 def longblade(blade, edge, fuller, guard, grip, pommel, gem, glow, length=16, width=3, guard_w=8, flare=False, leafy=False):
     w = W()
     w.c(0, -6, 3, 2, 3, pommel)

@@ -36,7 +36,7 @@ public final class Net {
 
     /** C2S menu actions: 0 unlink, 1 warp (arg floor), 2 set slot ("slot:skill"), 3 party invite (name), 4 accept, 5 leave. */
     public record Action(int action, String arg) implements CustomPacketPayload {
-        public static final int UNLINK = 0, WARP = 1, SLOT = 2, INVITE = 3, ACCEPT = 4, LEAVE = 5;
+        public static final int UNLINK = 0, WARP = 1, SLOT = 2, INVITE = 3, ACCEPT = 4, LEAVE = 5, BUY = 6;
         public static final Type<Action> TYPE = new Type<>(SpireLink.id("action"));
         public static final StreamCodec<ByteBuf, Action> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Action::action, ByteBufCodecs.STRING_UTF8, Action::arg, Action::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -47,7 +47,7 @@ public final class Net {
     /** S2C: everything the HUD and the link menu show for the local player. */
     public record Hud(boolean linked, boolean shattered, int level, long xp, long xpNext, int floor, int zone, int highest, int frontier,
                       long[] cleared, String[] slots, int[] cd, int chargeSlot, int freeze, String weaponClass, String[] unlocked,
-                      List<Member> party, String invite) implements CustomPacketPayload {
+                      List<Member> party, String invite, int points) implements CustomPacketPayload {
         public static final Type<Hud> TYPE = new Type<>(SpireLink.id("hud"));
         public static final StreamCodec<FriendlyByteBuf, Hud> CODEC = StreamCodec.of((b, h) -> {
             b.writeBoolean(h.linked); b.writeBoolean(h.shattered); b.writeVarInt(h.level); b.writeVarLong(h.xp); b.writeVarLong(h.xpNext);
@@ -59,7 +59,7 @@ public final class Net {
             for (String s : h.unlocked) b.writeUtf(s);
             b.writeVarInt(h.party.size());
             for (Member m : h.party) { b.writeUtf(m.name); b.writeFloat(m.hp); b.writeFloat(m.max); b.writeVarInt(m.level); }
-            b.writeUtf(h.invite);
+            b.writeUtf(h.invite); b.writeVarInt(h.points);
         }, b -> {
             boolean linked = b.readBoolean(), shattered = b.readBoolean();
             int level = b.readVarInt(); long xp = b.readVarLong(), next = b.readVarLong();
@@ -73,7 +73,8 @@ public final class Net {
             int n = Math.min(8, b.readVarInt());
             List<Member> party = new ArrayList<>();
             for (int i = 0; i < n; i++) party.add(new Member(b.readUtf(), b.readFloat(), b.readFloat(), b.readVarInt()));
-            return new Hud(linked, shattered, level, xp, next, floor, zone, highest, frontier, cl, slots, cd, charge, freeze, wc, un, party, b.readUtf());
+            String inv = b.readUtf();
+            return new Hud(linked, shattered, level, xp, next, floor, zone, highest, frontier, cl, slots, cd, charge, freeze, wc, un, party, inv, b.readVarInt());
         });
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
@@ -109,6 +110,23 @@ public final class Net {
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
+    /** S2C: a merchant's wares (items and point prices) and the buyer's balance; opens or refreshes the shop screen. */
+    public record Shop(int floor, String merchant, List<net.minecraft.world.item.ItemStack> items, List<Integer> prices, int points) implements CustomPacketPayload {
+        public static final Type<Shop> TYPE = new Type<>(SpireLink.id("shop"));
+        public static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, Shop> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Shop::floor, ByteBufCodecs.STRING_UTF8, Shop::merchant,
+                net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.apply(ByteBufCodecs.list(32)), Shop::items,
+                ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(32)), Shop::prices, ByteBufCodecs.VAR_INT, Shop::points, Shop::new);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
+    /** S2C: points gained, for the HUD's floating "+N P" ticker. */
+    public record Gain(int amount, String source) implements CustomPacketPayload {
+        public static final Type<Gain> TYPE = new Type<>(SpireLink.id("gain"));
+        public static final StreamCodec<ByteBuf, Gain> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Gain::amount, ByteBufCodecs.STRING_UTF8, Gain::source, Gain::new);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+    }
+
     /** Indirection so common handlers never load client classes on a dedicated server. */
     public static final class Sink {
         public static Consumer<Hud> hud = h -> { };
@@ -117,6 +135,8 @@ public final class Net {
         public static Consumer<Gesture> gesture = h -> { };
         public static Consumer<Screen> screen = h -> { };
         public static Consumer<Roll> roll = h -> { };
+        public static Consumer<Shop> shop = h -> { };
+        public static Consumer<Gain> gain = h -> { };
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
@@ -129,6 +149,8 @@ public final class Net {
         r.playToClient(Gesture.TYPE, Gesture.CODEC, (p, c) -> c.enqueueWork(() -> Sink.gesture.accept(p)));
         r.playToClient(Screen.TYPE, Screen.CODEC, (p, c) -> c.enqueueWork(() -> Sink.screen.accept(p)));
         r.playToClient(Roll.TYPE, Roll.CODEC, (p, c) -> c.enqueueWork(() -> Sink.roll.accept(p)));
+        r.playToClient(Shop.TYPE, Shop.CODEC, (p, c) -> c.enqueueWork(() -> Sink.shop.accept(p)));
+        r.playToClient(Gain.TYPE, Gain.CODEC, (p, c) -> c.enqueueWork(() -> Sink.gain.accept(p)));
     }
 
     private static void onKey(Key p, IPayloadContext ctx) {
@@ -157,6 +179,9 @@ public final class Net {
             case Action.INVITE -> Party.invite(p, a.arg());
             case Action.ACCEPT -> Party.accept(p);
             case Action.LEAVE -> Party.leave(p);
+            case Action.BUY -> {
+                try { com.messickmedia.spirelink.world.Shop.buy(p, Integer.parseInt(a.arg())); } catch (NumberFormatException ignored) { }
+            }
             default -> { }
         }
         sync(p);
@@ -182,7 +207,7 @@ public final class Net {
         }
         PacketDistributor.sendToPlayer(p, new Hud(d.linked, d.shattered, d.level, d.xp, Linker.xpFor(d.level), d.floor, SpireLink.inSpire(p.level()) ? d.zone : -1,
                 d.highestFloor, st.frontier(), st.clearedBits(), slots, cd, d.chargeSlot, d.freezeTicks, wc == null ? "" : wc.id,
-                un.toArray(new String[0]), party, Party.pendingFrom(p)));
+                un.toArray(new String[0]), party, Party.pendingFrom(p), d.points));
     }
 
     public static void linkFlash(ServerPlayer p) {

@@ -18,7 +18,9 @@ public final class Floors {
     private Floors() {}
 
     public static final int MAX = 20, SPACING = 1024, Y = 120;
-    public static final int TOWN_R = 22, SAFE_R = 20, CELL = 4, CHAMBER_R = 14;
+    public static final int TOWN_R = 34, SAFE_R = 32, CELL = 4, CHAMBER_R = 14;
+    /** Every floor's island is drawn at this multiple of its table size: big, roamable fields. */
+    public static final double BIG = 1.9;
 
     public static final int NONE = -1, TOWN = 0, FIELD = 1, LABYRINTH = 2, CHAMBER = 3;
 
@@ -43,7 +45,9 @@ public final class Floors {
     private static Layout L(int f, Shape s, int r, Terrain t, double amp, int dir, int tx, int tz, int mx, int mz, int cells, int wall, Feature... fs) {
         Set<Feature> set = EnumSet.noneOf(Feature.class);
         java.util.Collections.addAll(set, fs);
-        return new Layout(f, s, r, t, amp, dir, tx, tz, mx, mz, cells, wall, set);
+        int townX = (int) Math.round(tx * BIG) - 8;
+        int mazeX = (int) Math.round(mx * BIG) + 30;
+        return new Layout(f, s, (int) Math.round(r * BIG), t, amp * 1.25, dir, townX, (int) Math.round(tz * BIG), mazeX, mz, cells + 1, wall, set);
     }
 
     private static final Layout[] LAYOUTS = {

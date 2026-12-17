@@ -16,8 +16,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EquipmentSlot;
+import com.messickmedia.spirelink.entity.BeastKind;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
@@ -41,19 +40,19 @@ public final class Elite {
     private Elite() {}
 
     public enum Kind {
-        THORNBACK_BRUTE("thornback_brute", EntityType.ZOMBIE, 1.9, 0x8FD46A),
-        SANDFANG_MATRIARCH("sandfang_matriarch", EntityType.SPIDER, 2.1, 0xE8B85A),
-        GLOAMBLADE_DUELIST("gloamblade_duelist", EntityType.VINDICATOR, 1.45, 0xC58BFF),
-        FROSTBOUND_MARKSMAN("frostbound_marksman", EntityType.STRAY, 1.55, 0x9FDCFF),
-        CINDERSKULL_EXECUTIONER("cinderskull_executioner", EntityType.WITHER_SKELETON, 1.6, 0xFF7A3A);
+        THORNBACK_BRUTE("thornback_brute", BeastKind.WEEPING_HULK, 1.5, 0x8FD46A),
+        SANDFANG_MATRIARCH("sandfang_matriarch", BeastKind.SAND_HOUND, 1.9, 0xE8B85A),
+        GLOAMBLADE_DUELIST("gloamblade_duelist", BeastKind.DUNE_STALKER, 1.5, 0xC58BFF),
+        FROSTBOUND_MARKSMAN("frostbound_marksman", BeastKind.RIME_GAZER, 1.7, 0x9FDCFF),
+        CINDERSKULL_EXECUTIONER("cinderskull_executioner", BeastKind.CINDER_HULK, 1.45, 0xFF7A3A);
 
         public final String id;
-        final EntityType<?> type;
+        final BeastKind beast;
         final double scale;
         final int color;
 
-        Kind(String id, EntityType<?> type, double scale, int color) {
-            this.id = id; this.type = type; this.scale = scale; this.color = color;
+        Kind(String id, BeastKind beast, double scale, int color) {
+            this.id = id; this.beast = beast; this.scale = scale; this.color = color;
         }
 
         public static Kind forTheme(Theme t) {
@@ -91,7 +90,7 @@ public final class Elite {
     }
 
     public static Mob spawn(ServerLevel lvl, Kind kind, int floor, Vec3 at, boolean guardian) {
-        Entity e = kind.type.create(lvl);
+        Entity e = ModRegistries.beast(kind.beast).create(lvl);
         if (!(e instanceof Mob mob)) return null;
         mob.moveTo(at.x, at.y, at.z, 90, 0);
         mob.finalizeSpawn(lvl, lvl.getCurrentDifficultyAt(mob.blockPosition()), MobSpawnType.EVENT, null);
@@ -108,8 +107,6 @@ public final class Elite {
         mob.setPersistenceRequired();
         mob.setCustomName(Component.translatable("elite.spirelink." + kind.id).withColor(kind.color));
         mob.setCustomNameVisible(false);
-        if (kind == Kind.CINDERSKULL_EXECUTIONER) mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_AXE));
-        if (kind == Kind.THORNBACK_BRUTE) mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
         mob.addTag(Spire.FIELD_TAG);
         mob.addTag("spirelink_elite");
         lvl.addFreshEntity(mob);
@@ -127,8 +124,10 @@ public final class Elite {
         for (ServerPlayer pl : lvl.players()) if (pl.distanceToSqr(e) < 64 * 64) Net.boss(pl, gone);
         Fx.send(lvl, Fx.SHATTER, p.kind.color, (float) e.getX(), (float) e.getY() + 1, (float) e.getZ());
         e.spawnAtLocation(new ItemStack(ModRegistries.MEND_CRYSTAL.get(), 1 + lvl.random.nextInt(2)));
-        if (lvl.random.nextFloat() < (p.guardian ? 0.6F : 0.35F)) e.spawnAtLocation(com.messickmedia.spirelink.item.Loot.common(p.floor, lvl.random));
-        for (ServerPlayer pl : lvl.players()) if (pl.distanceToSqr(e) < 40 * 40) com.messickmedia.spirelink.combat.Progress.addXp(pl, 80 + 30L * p.floor);
+        for (ServerPlayer pl : lvl.players()) if (pl.distanceToSqr(e) < 40 * 40) {
+            com.messickmedia.spirelink.combat.Progress.addXp(pl, 80 + 30L * p.floor);
+            if (!p.guardian) Points.award(pl, 20 + 5 * p.floor, Component.translatable("elite.spirelink." + p.kind.id));
+        }
         if (p.guardian) Spire.onBossDeath(lvl, p.floor, killer);
         else if (killer != null) killer.sendSystemMessage(Component.translatable("message.spirelink.elite_down", Component.translatable("elite.spirelink." + p.kind.id)).withStyle(ChatFormatting.GOLD));
     }

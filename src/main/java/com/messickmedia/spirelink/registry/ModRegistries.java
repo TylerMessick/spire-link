@@ -37,6 +37,9 @@ public final class ModRegistries {
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Linker>> LINKER =
             ATTACHMENTS.register("linker", () -> AttachmentType.serializable(Linker::new).copyOnDeath().build());
 
+    public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Folk>> FOLK = ENTITIES.register("folk",
+            () -> EntityType.Builder.<com.messickmedia.spirelink.entity.Folk>of(com.messickmedia.spirelink.entity.Folk::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.95F).clientTrackingRange(10).build("folk"));
     public static final DeferredHolder<EntityType<?>, EntityType<Kaos>> KAOS = ENTITIES.register("kaos",
             () -> EntityType.Builder.<Kaos>of(Kaos::new, MobCategory.MONSTER).sized(1.8F, 4.4F).eyeHeight(3.9F)
                     .clientTrackingRange(12).fireImmune().build("kaos"));
@@ -45,20 +48,20 @@ public final class ModRegistries {
             () -> EntityType.Builder.<com.messickmedia.spirelink.entity.Rhazul>of(com.messickmedia.spirelink.entity.Rhazul::new, MobCategory.MONSTER).sized(3.2F, 3.6F).eyeHeight(2.8F)
                     .clientTrackingRange(12).fireImmune().build("rhazul"));
 
-    /** Linkweave: the starter set every new player links in with. Better than iron, with a little toughness. */
+    /** Starter leathers (registered as linkweave for old saves): a little better than vanilla leather, meant to be replaced. */
     public static final DeferredHolder<net.minecraft.world.item.ArmorMaterial, net.minecraft.world.item.ArmorMaterial> LINKWEAVE = ARMOR.register("linkweave",
             () -> new net.minecraft.world.item.ArmorMaterial(
                     net.minecraft.Util.make(new java.util.EnumMap<>(net.minecraft.world.item.ArmorItem.Type.class), m -> {
-                        m.put(net.minecraft.world.item.ArmorItem.Type.HELMET, 3);
-                        m.put(net.minecraft.world.item.ArmorItem.Type.CHESTPLATE, 7);
-                        m.put(net.minecraft.world.item.ArmorItem.Type.LEGGINGS, 6);
-                        m.put(net.minecraft.world.item.ArmorItem.Type.BOOTS, 3);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.HELMET, 1);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.CHESTPLATE, 4);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.LEGGINGS, 3);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.BOOTS, 2);
                         m.put(net.minecraft.world.item.ArmorItem.Type.BODY, 7);
                     }),
-                    14, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_CHAIN,
-                    () -> net.minecraft.world.item.crafting.Ingredient.of(net.minecraft.world.item.Items.AMETHYST_SHARD),
+                    15, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER,
+                    () -> net.minecraft.world.item.crafting.Ingredient.of(net.minecraft.world.item.Items.LEATHER),
                     java.util.List.of(new net.minecraft.world.item.ArmorMaterial.Layer(SpireLink.id("linkweave"))),
-                    1.5F, 0.05F));
+                    0F, 0F));
 
     private static DeferredItem<Item> armor(String id, net.minecraft.world.item.ArmorItem.Type type) {
         return ITEMS.register(id, () -> new com.messickmedia.spirelink.item.LinkweaveArmor(LINKWEAVE, type,
@@ -70,7 +73,7 @@ public final class ModRegistries {
     public static final DeferredItem<Item> LINKWEAVE_GREAVES = armor("linkweave_greaves", net.minecraft.world.item.ArmorItem.Type.LEGGINGS);
     public static final DeferredItem<Item> LINKWEAVE_BOOTS = armor("linkweave_boots", net.minecraft.world.item.ArmorItem.Type.BOOTS);
     public static final DeferredItem<Item> WAYFARER_BLADE = ITEMS.register("wayfarer_blade", () -> new SpireWeapon(new WeaponSpec("wayfarer_blade",
-            com.messickmedia.spirelink.combat.WeaponClass.ONE_HANDED, 7, -2.4F, 1, 1600)));
+            com.messickmedia.spirelink.combat.WeaponClass.ONE_HANDED, 6, -2.4F, 0, 1200)));
 
     // ---------------------------------------------------------------- beasts and fiends from Tyler's other mods
     public static final Map<com.messickmedia.spirelink.entity.BeastKind, DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Beast>>> BEASTS = new java.util.EnumMap<>(com.messickmedia.spirelink.entity.BeastKind.class);
@@ -116,6 +119,7 @@ public final class ModRegistries {
 
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(KAOS.get(), Kaos.attributes().build());
+        e.put(FOLK.get(), com.messickmedia.spirelink.entity.Folk.attributes().build());
         e.put(RHAZUL.get(), com.messickmedia.spirelink.entity.Rhazul.attributes().build());
         for (var en : BEASTS.entrySet()) e.put(en.getValue().get(), com.messickmedia.spirelink.entity.Beast.attributes(en.getKey()).build());
         e.put(HOLLOW_GHOUL.get(), net.minecraft.world.entity.monster.Zombie.createAttributes().add(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.28).build());

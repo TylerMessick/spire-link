@@ -4,9 +4,9 @@ import * as THREE from 'three';
 export const MOVE = { IDLE: 0, CLEAVE: 1, SLAM: 2, CHARGE: 3, ROAR: 4, FRENZY: 5, STAGGER: 6 };
 export const LEN = [0, 32, 38, 28, 32, 40, 24];
 
-export function buildKaos(data, theme) {
+export function buildKaos(data, theme, texUrl, glowUrl) {
   const loader = new THREE.TextureLoader();
-  const map = loader.load(`tex/kaos_${theme}.png`), glow = loader.load(`tex/kaos_${theme}_glow.png`);
+  const map = loader.load(texUrl || `tex/kaos_${theme}.png`), glow = loader.load(glowUrl || `tex/kaos_${theme}_glow.png`);
   for (const t of [map, glow]) { t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; }
   const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.6, metalness: 0.25, alphaTest: 0.5, side: THREE.DoubleSide });
   const TW = data.tw, TH = data.th;
@@ -41,7 +41,7 @@ export function buildKaos(data, theme) {
     parts[p.name] = g;
     (p.parent ? parts[p.parent] : model).add(g);
   }
-  const shown = new Set(data.ornaments[theme]);
+  const shown = new Set(data.ornaments[theme] || []);
   for (const list of Object.values(data.ornaments)) for (const n of list) if (!shown.has(n)) parts[n].visible = false;
   // vanilla mob transform: flip x/y, feet on the ground, face +z
   const holder = new THREE.Group();

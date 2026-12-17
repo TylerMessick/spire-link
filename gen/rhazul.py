@@ -85,22 +85,37 @@ def paint():
     glow = Image.new("RGBA", (TW, TH), (0, 0, 0, 0))
     rnd = random.Random(20)
 
+    cracks = {}
+
+    def crack_lines(x0, y0, w, h):
+        if w < 5 or h < 5:
+            return
+        for _ in range(1 + (w * h) // 120):
+            x, y = x0 + rnd.randrange(w), y0
+            length = rnd.randint(h // 2, h)
+            for i in range(length):
+                cracks[(x, y)] = MAGMA if i % 4 else HOT
+                y += 1
+                if rnd.random() < 0.45: x += rnd.choice((-1, 1))
+                if not (x0 <= x < x0 + w) or y >= y0 + h:
+                    break
+
     def face(x0, y0, w, h, mat, kind):
+        if mat in ("rock", "rock_dark") and kind in ("front", "side", "back"):
+            crack_lines(x0, y0, w, h)
         for y in range(h):
             for x in range(w):
                 fx, fy = x / max(1, w - 1), y / max(1, h - 1)
                 g = None
                 if mat in ("rock", "rock_dark", "plate"):
-                    base = (62, 54, 52) if mat == "rock" else (40, 34, 34) if mat == "rock_dark" else (82, 74, 70)
-                    k = 1.1 - 0.3 * fy + rnd.uniform(-0.08, 0.08)
-                    if (x * 3 + y * 7) % 11 == 0: k += 0.15                  # facets
-                    if x == 0 or y == 0: k += 0.1
+                    base = (104, 92, 86) if mat == "rock" else (70, 60, 58) if mat == "rock_dark" else (128, 116, 108)
+                    k = 1.12 - 0.32 * fy + rnd.uniform(-0.06, 0.06)
+                    if ((x // 3) + (y // 3)) % 2 == 0: k += 0.06            # chunky stone facets
+                    if x == 0 or y == 0: k += 0.12
+                    if x == w - 1 or y == h - 1: k -= 0.15
                     c = mul(base, k)
-                    # molten seams: a jagged network that glows
-                    seam = abs(math.sin(x * 0.9 + math.sin(y * 0.7) * 2.2 + (hash(mat) % 7))) < 0.12 and mat != "plate"
-                    if seam or rnd.random() < 0.015:
-                        c = MAGMA if rnd.random() < 0.7 else HOT; g = c
-                    if kind == "top" and mat != "rock_dark" and rnd.random() < 0.1: c = mul((120, 116, 112), rnd.uniform(0.8, 1.1))  # ash
+                    if kind == "top" and rnd.random() < 0.12: c = mul((150, 146, 140), rnd.uniform(0.85, 1.05))  # ash
+                    if mat != "plate" and (x0 + x, y0 + y) in cracks: c = cracks[(x0 + x, y0 + y)]; g = c
                 elif mat == "spike":
                     c = mul((50, 44, 44), 1.1 - 0.2 * fy)
                     if fy < 0.35: c = mul(MAGMA, 1.2 - fy); g = c

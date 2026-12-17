@@ -434,7 +434,7 @@ public final class Events {
 
     /** Server-side smoke test (CI runs the dev server with -Dspirelink.selftest=true). */
     static final class SelfTest {
-        private static int stage = -1, wait;
+        private static int stage = -1, wait, mapsDone;
         private static Kaos kaos;
 
         static void begin(MinecraftServer server) {
@@ -451,8 +451,10 @@ public final class Events {
                 case 1 -> {
                     boolean all = true;
                     for (int f = 1; f <= Floors.MAX; f++) all &= Spire.isBuilt(server, f);
-                    if (all) {
-                        for (int f = 1; f <= Floors.MAX; f++) MapExport.write(lvl, f);
+                    // draw one floor's map every 40 ticks so chunk loads and saves stay spread out
+                    if (all && mapsDone < Floors.MAX) {
+                        if (++wait % 40 == 0) MapExport.write(lvl, ++mapsDone);
+                    } else if (all) {
                         var town1 = Floors.town(1);
                         int folk = lvl.getEntitiesOfClass(com.messickmedia.spirelink.entity.Folk.class, new net.minecraft.world.phys.AABB(town1.x - 60, town1.y - 20, town1.z - 60, town1.x + 60, town1.y + 20, town1.z + 60)).size();
                         SpireLink.LOG.info("SPIRELINK SELFTEST village floor 1 folk={} radius={} offers={}", folk, Floors.layout(1).radius(), com.messickmedia.spirelink.world.Shop.offers(1).size());

@@ -31,11 +31,11 @@ def paint(name, cloak, trim, tunic, skin, hair, eyes, pants=(58, 50, 44), boots=
     fx, fy, _, _ = f['front']
     for x in range(8): px[fx + x, fy] = shade(hair, 1); px[fx + x, fy + 1] = shade(hair, 0.95)
     px[fx, fy + 2] = shade(hair, 0.9); px[fx + 7, fy + 2] = shade(hair, 0.9)
-    for ex in (2, 5):
-        px[fx + ex, fy + 4] = (245, 245, 240, 255); px[fx + ex + (1 if ex == 2 else -1) * 0, fy + 4] = (245, 245, 240, 255)
-    px[fx + 2, fy + 4] = (240, 240, 236, 255); px[fx + 3, fy + 4] = shade(eyes, 1)
-    px[fx + 5, fy + 4] = (240, 240, 236, 255); px[fx + 4, fy + 4] = shade(eyes, 1)
-    for x in range(2, 6): px[fx + x, fy + 3] = shade(hair, 0.75)
+    # two eyes with a skin gap between them: white outer pixel, coloured inner pixel
+    for wx_, ix in ((1, 2), (6, 5)):
+        px[fx + wx_, fy + 4] = (240, 240, 236, 255)
+        px[fx + ix, fy + 4] = shade(eyes, 1)
+    for x in (1, 2, 5, 6): px[fx + x, fy + 3] = shade(hair, 0.75)
     px[fx + 3, fy + 6] = shade(skin, 0.72); px[fx + 4, fy + 6] = shade(skin, 0.72)
     for k in ('top', 'back', 'right', 'left'): fill(px, f[k], hair, rnd, 0.1, 0.95 if k != 'top' else 1.05)
     # hood (9x9x9): open front, trimmed edge

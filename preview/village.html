@@ -1,0 +1,57 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Spire villages</title>
+<style>html,body{margin:0;height:100%;background:#0a0d14;overflow:hidden;font-family:system-ui;color:#dfe8f2}.l{position:absolute;left:0;right:0;display:flex;justify-content:space-around;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script></head><body><div class="l" id="l1" style="top:84%"></div><div class="l" id="l2" style="top:30%"></div>
+<script src="beasts.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { buildKaos } from './lib/kaos.js';
+const W=innerWidth,H=innerHeight,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.enabled=true;document.body.appendChild(r.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x0a0d14);
+sc.add(new THREE.HemisphereLight(0xd0e0ff,0x202028,1.6));const k=new THREE.DirectionalLight(0xffffff,2.2);k.position.set(-4,8,8);k.castShadow=true;sc.add(k);
+const cam=new THREE.PerspectiveCamera(28,W/H,.1,120);cam.position.set(0,9,48);cam.lookAt(0,1.4,-2);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(60,30),new THREE.MeshStandardMaterial({color:0x1a2230}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;sc.add(g);
+const C=(x,y,z,w,h,d,u,v,inf=0)=>[x-inf,y-inf,z-inf,w+2*inf,h+2*inf,d+2*inf,'m',0,[u,v,w,h,d]];
+function folk(merchant){
+  const P=[
+   {name:'body',pivot:[0,0,0],rot:[0,0,0],cubes:[C(-4,0,-2.5,8,12,5,0,18),C(-4.5,9,-3,9,9,6,26,18)],parent:null},
+   {name:'pack',pivot:[0,0,0],rot:[0,0,0],cubes:[C(-3,1,2.5,6,7,3,64,36)],parent:'body'},
+   {name:'head',pivot:[0,0,0],rot:[0,0,0],cubes:[C(-4,-8,-4,8,8,8,0,0),C(-4.5,-8.5,-4.5,9,9,9,32,0)],parent:null},
+   {name:'tip',pivot:[0,-7.5,3.5],rot:[0.5,0,0],cubes:[C(-2,-2,0,4,3,4,72,0)],parent:'head'},
+   {name:'ra',pivot:[-5,2,0],rot:[merchant?-0.75:0,merchant?-0.35:0,0.06],cubes:[C(-3,-2,-2,4,12,4,0,36)],parent:null},
+   {name:'la',pivot:[5,2,0],rot:[merchant?-0.75:0,merchant?0.35:0,-0.06],cubes:[C(-1,-2,-2,4,12,4,16,36)],parent:null},
+   {name:'rl',pivot:[-2,12,0],rot:[0,0,0],cubes:[C(-2,0,-2,4,12,4,32,36)],parent:null},
+   {name:'ll',pivot:[2,12,0],rot:[0,0,0],cubes:[C(-2,0,-2,4,12,4,48,36)],parent:null}];
+  return {tw:128,th:64,parts:P,ornaments:{}};
+}
+function armour(layer){ // standard humanoid armour boxes, 64x32
+  const i=layer==1?1:0.5, P=[];
+  if(layer==1){P.push({name:'h',pivot:[0,0,0],rot:[0,0,0],cubes:[C(-4,-8,-4,8,8,8,0,0,i)],parent:null});
+    P.push({name:'ra',pivot:[-5,2,0],rot:[0,0,0.06],cubes:[C(-3,-2,-2,4,12,4,40,16,i)],parent:null});
+    P.push({name:'la',pivot:[5,2,0],rot:[0,0,-0.06],cubes:[C(-1,-2,-2,4,12,4,40,16,i)],parent:null});}
+  P.push({name:'b',pivot:[0,0,0],rot:[0,0,0],cubes:[C(-4,0,-2,8,12,4,16,16,i)],parent:null});
+  P.push({name:'rl',pivot:[-2,12,0],rot:[0,0,0],cubes:[C(-2,0,-2,4,12,4,0,16,i)],parent:null});
+  P.push({name:'ll',pivot:[2,12,0],rot:[0,0,0],cubes:[C(-2,0,-2,4,12,4,0,16,i)],parent:null});
+  return {tw:64,th:32,parts:P,ornaments:{}};
+}
+const row1=[['merchant','Merchant',true],['guard','Town guard'],['folk_0','Orchard keeper'],['folk_1','Brickmaker'],['folk_2','Lamplighter'],['folk_3','Caravan hand'],['folk_4','Herbalist'],['folk_5','Old climber'],['leathers','Starter leathers']];
+row1.forEach(([id,n,m],i)=>{
+  const x=(i-(row1.length-1)/2)*3.1;
+  let b;
+  if(id==='leathers'){
+    b=new THREE.Group();
+    const base=buildKaos(folk(false),'x','tex/folk/guard.png','tex/folk/none.png');b.add(base);
+    const a2=buildKaos(armour(2),'x','tex/folk/linkweave_layer_2.png','tex/folk/none.png');b.add(a2);
+    const a1=buildKaos(armour(1),'x','tex/folk/linkweave_layer_1.png','tex/folk/none.png');b.add(a1);
+    // no cap in the starter kit: hide the helmet box
+    a1.userData.parts.h.visible=false;
+  } else b=buildKaos(folk(m),'x',`tex/folk/${id}.png`,'tex/folk/none.png');
+  b.position.set(x,0,5);b.rotation.y=-0.35+(i%2)*0.2;sc.add(b);
+});
+document.getElementById('l1').innerHTML=row1.map(r=>`<span>${r[1]}</span>`).join('');
+const S={thorn_crawler:['hollow_crawler',1.0],dune_stalker:['pale_lurker',1.15],sand_hound:['bone_hound',1.25],gloam_maw:['rotmaw',1.1],frost_hound:['bone_hound',1.35],rime_hulk:['weeping_hulk',1.75],rime_gazer:['gazer_cluster',1.25],ember_swarm:['gnat_swarmer',0.6],cinder_hulk:['weeping_hulk',1.8],void_gazer:['gazer_cluster',1.3]};
+const ids=Object.keys(S);
+ids.forEach((id,i)=>{const [base,s]=S[id];const b=buildKaos(BEASTS[base],'x',`tex/beast/${id}.png`,`tex/beast/${id}_glow.png`);b.scale.multiplyScalar(s);
+  b.position.set((i-(ids.length-1)/2)*3.0,['gloam_maw','rime_gazer','ember_swarm','void_gazer'].includes(id)?0.6:0,-9);b.rotation.y=-0.5;sc.add(b);});
+document.getElementById('l2').innerHTML=ids.map(i=>`<span>${i.replace('_',' ')}</span>`).join('');
+window.renderAt=()=>r.render(sc,cam);setTimeout(()=>r.render(sc,cam),600);
+</script></body></html>

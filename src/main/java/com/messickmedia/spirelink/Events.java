@@ -161,7 +161,12 @@ public final class Events {
         LivingEntity victim = e.getEntity();
         if (victim.level().isClientSide) return;
         Entity killer = e.getSource().getEntity();
-        if (killer instanceof ServerPlayer p && p != victim && !(victim instanceof Kaos)) Progress.onKill(p, victim);
+        if (killer instanceof ServerPlayer p && p != victim && !(victim instanceof Kaos)) {
+            Progress.onKill(p, victim);
+            // the Spire pays in emeralds: spend them at any town's quartermaster
+            if (SpireLink.inSpire(victim.level()) && victim.getTags().contains(Spire.FIELD_TAG) && victim.getRandom().nextFloat() < 0.3F)
+                victim.spawnAtLocation(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 1 + victim.getRandom().nextInt(2)));
+        }
         if (victim instanceof ServerPlayer dead && SpireLink.inSpire(dead.level())) shatter(dead);
         if (victim.level() instanceof ServerLevel sl && com.messickmedia.spirelink.world.Elite.isElite(victim))
             com.messickmedia.spirelink.world.Elite.onDeath(sl, victim, killer instanceof ServerPlayer sp ? sp : null);
@@ -425,12 +430,15 @@ public final class Events {
             ServerLevel lvl = Spire.level(server);
             if (lvl == null) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL no spire dimension"); stage = -1; return; }
             switch (stage) {
-                case 0 -> { Spire.requestBuild(server, 1); Spire.requestBuild(server, 4); stage = 1; }
+                case 0 -> { for (int f = 1; f <= Floors.MAX; f++) Spire.requestBuild(server, f); stage = 1; }
                 case 1 -> {
-                    if (Spire.isBuilt(server, 1) && Spire.isBuilt(server, 4)) {
+                    boolean all = true;
+                    for (int f = 1; f <= Floors.MAX; f++) all &= Spire.isBuilt(server, f);
+                    if (all) {
+                        for (int f = 1; f <= Floors.MAX; f++) MapExport.write(lvl, f);
                         SpireLink.LOG.info("SPIRELINK SELFTEST floors built: crystal block {}", lvl.getBlockState(Floors.crystal(1).above(3)));
                         stage = 2;
-                    } else if (++wait > 20 * 120) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL floor build timeout"); stage = -1; }
+                    } else if (++wait > 20 * 300) { SpireLink.LOG.error("SPIRELINK SELFTEST FAIL floor build timeout"); stage = -1; }
                 }
                 case 2 -> {
                     kaos = ModRegistries.KAOS.get().create(lvl);

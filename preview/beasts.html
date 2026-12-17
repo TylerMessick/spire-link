@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Spire beasts</title>
+<style>html,body{margin:0;height:100%;background:#0a0d14;overflow:hidden;font-family:system-ui;color:#dfe8f2}#l{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-around;font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.85}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script></head><body><div id="l"></div>
+<script src="beasts.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildKaos } from './lib/kaos.js';
+const W=innerWidth,H=innerHeight,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.enabled=true;document.body.appendChild(r.domElement);
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x0a0d14);const cam=new THREE.PerspectiveCamera(30,W/H,.1,80);cam.position.set(0,3.2,15);cam.lookAt(0,1.2,0);
+sc.add(new THREE.HemisphereLight(0xd0e0ff,0x202028,1.3));const k=new THREE.DirectionalLight(0xffffff,2);k.position.set(-4,8,6);k.castShadow=true;sc.add(k);
+const g=new THREE.Mesh(new THREE.CircleGeometry(20,48),new THREE.MeshStandardMaterial({color:0x1a2230}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;sc.add(g);
+const S={gnat_swarmer:.55,hollow_crawler:.9,pale_lurker:1.1,rotmaw:1,bone_hound:1.3,weeping_hulk:1.7,gazer_cluster:1.2};
+const N={gnat_swarmer:'Gnat Swarmer',hollow_crawler:'Hollow Crawler',pale_lurker:'Pale Lurker',rotmaw:'Rotmaw',bone_hound:'Bone Hound',weeping_hulk:'Weeping Hulk',gazer_cluster:'Gazer Cluster'};
+const ids=Object.keys(BEASTS);
+ids.forEach((id,i)=>{const b=buildKaos(BEASTS[id],'x',`tex/beast/${id}.png`,`tex/beast/${id}_glow.png`);b.scale.setScalar(S[id]);b.position.set((i-3)*2.3,['gnat_swarmer','rotmaw','gazer_cluster'].includes(id)?0.6:0,0);b.rotation.y=-0.5;sc.add(b);});
+document.getElementById('l').innerHTML=ids.map(i=>`<span>${N[i]}</span>`).join('');
+const c=new EffectComposer(r);c.addPass(new RenderPass(sc,cam));c.addPass(new UnrealBloomPass(new THREE.Vector2(W,H),.5,.5,.85));c.addPass(new OutputPass());
+window.renderAt=()=>c.render();setTimeout(()=>c.render(),500);
+</script></body></html>

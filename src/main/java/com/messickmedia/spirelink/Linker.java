@@ -28,7 +28,7 @@ public class Linker implements INBTSerializable<CompoundTag> {
     public String activeSkill = "";
 
     public static long xpFor(int level) {
-        return Math.round(40 * Math.pow(level, 1.55D));
+        return Math.round(30 * Math.pow(level, 1.4D));
     }
 
     public void resetLive() {

@@ -55,6 +55,7 @@ public final class Hud {
             party(g, mc, h);
             if (spire) {
                 floorTag(g, mc, h);
+                objective(g, mc, h, pt);
                 banner(g, mc, h, pt);
             }
             skills(g, mc, h, pt);
@@ -182,6 +183,49 @@ public final class Hud {
         slant(g, x, y - 2, w, 13, 4, PANEL);
         g.fill(x + 3, y + 9, x + w - 2, y + 10, 0xFF000000 | t.color());
         g.drawString(mc.font, s, x + 10, y + 1, h.zone() == Floors.TOWN ? 0xFF9FF0C0 : 0xFFE6EEF8, true);
+    }
+
+    /** One line telling you what to do next on this floor, with an arrow pointing the way and the distance. */
+    private static void objective(GuiGraphics g, Minecraft mc, Net.Hud h, float pt) {
+        int f = h.floor();
+        if (f < 1 || mc.player == null) return;
+        int lock = Floors.lockLevel(f);
+        boolean cleared = ClientState.cleared(f);
+        net.minecraft.world.phys.Vec3 target = null;
+        Component text;
+        if (cleared) {
+            text = Component.translatable(f >= Floors.MAX ? "objective.spirelink.sealed" : "objective.spirelink.gate");
+            if (f < Floors.MAX) target = Floors.gate(f);
+        } else if (h.level() < lock) {
+            text = Component.translatable("objective.spirelink.level", lock, h.level());
+        } else if (h.zone() == Floors.CHAMBER) {
+            text = Component.translatable("objective.spirelink.defeat");
+        } else if (h.zone() == Floors.LABYRINTH) {
+            text = Component.translatable("objective.spirelink.chamber");
+            target = Floors.chamber(f);
+        } else {
+            text = Component.translatable("objective.spirelink.labyrinth");
+            target = Floors.labyrinthEntrance(f);
+        }
+        int y = (ClientState.boss != null && W < 900 ? 70 : 8) + 16;
+        int w = mc.font.width(text) + (target != null ? 46 : 14);
+        int x = W - w - 10;
+        slant(g, x, y - 2, w, 13, 4, 0x90101620);
+        g.drawString(mc.font, text, x + 8, y + 1, h.level() < lock && !cleared ? 0xFFFFB07A : 0xFFE6EEF8, true);
+        if (target != null) {
+            double dx = target.x - mc.player.getX(), dz = target.z - mc.player.getZ();
+            int dist = (int) Math.round(Math.hypot(dx, dz));
+            float ang = (float) (Math.atan2(dz, dx) * 180 / Math.PI) - 90 - mc.player.getViewYRot(pt);
+            int ax = x + w - 30, ay = y + 4;
+            g.pose().pushPose();
+            g.pose().translate(ax, ay, 0);
+            g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(ang + 180));
+            for (int i = 0; i < 5; i++) g.fill(-i, -3 + i, i + 1, -2 + i, CYAN);
+            g.fill(-1, 1, 2, 5, CYAN);
+            g.pose().popPose();
+            String d = dist + "m";
+            g.drawString(mc.font, d, ax + 7, y + 1, 0xFF9AA8BC, false);
+        }
     }
 
     private static void banner(GuiGraphics g, Minecraft mc, Net.Hud h, float pt) {

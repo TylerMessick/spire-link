@@ -54,6 +54,7 @@ public final class Spire {
     private static final Map<Integer, Encounter> FIGHTS = new HashMap<>();
 
     public static void clear() {
+        SAFE.clear();
         Elite.clear();
         Horde.clear();
         JOBS.clear();
@@ -99,8 +100,9 @@ public final class Spire {
         ServerLevel lvl = level(p.server);
         if (lvl == null) return;
         Vec3 t = Floors.town(floor);
-        p.teleportTo(lvl, t.x, t.y, t.z, -90, 0);
+        p.teleportTo(lvl, t.x, t.y, t.z, Floors.layout(floor).dir() > 0 ? -90 : 90, 0);
         p.fallDistance = 0;
+        p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 100, 4, true, false, true));
         Linker d = data(p);
         d.highestFloor = Math.max(d.highestFloor, floor);
         title(p, Component.translatable("title.spirelink.floor", floor).withStyle(ChatFormatting.WHITE),
@@ -191,11 +193,26 @@ public final class Spire {
         return WAITING.containsKey(p.getUUID());
     }
 
+    private static final Map<UUID, Vec3> SAFE = new HashMap<>();
+
     private static void tickPlayer(ServerLevel lvl, ServerPlayer p) {
         Linker d = data(p);
         if (p.isSpectator()) return;
         int zone = Floors.zone(p.getX(), p.getY(), p.getZ());
         int floor = Floors.floorAt(p.getX());
+        // labyrinths open by level: turned back at the arch until you're strong enough
+        if ((zone == Floors.LABYRINTH || zone == Floors.CHAMBER) && floor >= 1 && d.level < Floors.lockLevel(floor) && !p.isCreative()) {
+            Vec3 back = SAFE.getOrDefault(p.getUUID(), Floors.labyrinthEntrance(floor).add(Floors.layout(floor).dir() * -4, 0, 0));
+            p.teleportTo(lvl, back.x, back.y, back.z, p.getYRot(), p.getXRot());
+            if (lvl.getGameTime() % 10 == 0) {
+                p.displayClientMessage(Component.translatable("message.spirelink.locked", Floors.lockLevel(floor), d.level).withStyle(ChatFormatting.RED), true);
+                Fx.send(lvl, Fx.RING, 0xFF3344, (float) back.x, (float) back.y + 1, (float) back.z, 1.5F, 10);
+            }
+            return;
+        }
+        if ((zone == Floors.FIELD || zone == Floors.TOWN) && p.onGround() && lvl.getGameTime() % 10 == 0) SAFE.put(p.getUUID(), p.position());
+        if (zone == Floors.TOWN && lvl.getGameTime() % 40 == 0 && p.getHealth() < p.getMaxHealth())
+            p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.REGENERATION, 60, 1, true, false, true));
         if (zone != d.zone || floor != d.floor) {
             d.zone = zone;
             d.floor = floor;
@@ -431,11 +448,13 @@ public final class Spire {
 
         /** The chamber's west door: sealed with glowing bars during a fight. */
         void door(ServerLevel lvl, boolean sealed) {
-            int x = Floors.centerX(floor) + Floors.CHAMBER_X - Floors.CHAMBER_R;
-            for (int xx = x - 1; xx <= x; xx++) for (int dz = -1; dz <= 1; dz++) for (int k = 1; k <= 4; k++) {
-                lvl.setBlock(new BlockPos(xx, Floors.Y + k, dz), sealed ? Blocks.IRON_BARS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 3);
+            Floors.Layout l = Floors.layout(floor);
+            int local = l.chamberX() - Floors.CHAMBER_R;
+            for (int lx = local - 1; lx <= local; lx++) for (int dz = -1; dz <= 1; dz++) for (int k = 1; k <= 4; k++) {
+                int x = (int) Math.floor(Floors.wx(floor, lx));
+                lvl.setBlock(new BlockPos(x, Floors.Y + k, l.chamberZ() + dz), sealed ? Blocks.IRON_BARS.defaultBlockState() : Blocks.AIR.defaultBlockState(), 3);
             }
-            if (sealed) lvl.playSound(null, new BlockPos(x, Floors.Y + 2, 0), SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1.5F, 0.6F);
+            if (sealed) lvl.playSound(null, BlockPos.containing(Floors.chamber(floor)), SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1.5F, 0.6F);
         }
     }
 }

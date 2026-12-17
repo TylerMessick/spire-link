@@ -40,6 +40,13 @@ MAT = {
     "ice_light":   ((214, 244, 255), False, "crystal"),
     "viper":       ((70, 96, 70), False, "metal"),
     "violet_st":   ((120, 96, 168), False, "metal"),
+    "leaf":        ((70, 140, 70), False, "metal"),
+    "teal":        ((60, 150, 150), False, "metal"),
+    "silver_blue": ((170, 190, 220), False, "metal"),
+    "pink":        ((230, 140, 180), False, "metal"),
+    "obsidian":    ((40, 30, 56), False, "crystal"),
+    "g_soul":      ((110, 255, 170), True, "glow"),
+    "g_gold":      ((255, 232, 140), True, "glow"),
     "g_violet":    ((200, 120, 255), True, "glow"),
     "g_ice":       ((150, 232, 255), True, "glow"),
     "g_ember":     ((255, 120, 50), True, "glow"),
@@ -346,6 +353,135 @@ def wayfarer_blade():
     return w, {"len": 29}
 
 
+# --------------------------------------------------------------------- parametric families for the second armoury
+def longblade(blade, edge, fuller, guard, grip, pommel, gem, glow, length=16, width=3, guard_w=8, flare=False, leafy=False):
+    w = W()
+    w.c(0, -6, 3, 2, 3, pommel)
+    if gem: w.c(0, -5.5, 1, 1, 1, gem, "gem", cz=-1.6)
+    w.c(0, -4, 2, 7, 2, grip)
+    w.c(0, 3, guard_w, 1.5, 2, guard)
+    if flare:
+        for s in (-1, 1): w.box(s * guard_w / 2 - 0.5, 1.5, -0.5, 1, 2, 1, guard)
+    if leafy:
+        for s in (-1, 1):
+            w.box(s * (guard_w / 2 + 0.5) - 0.5, 3.5, -0.5, 1, 1.5, 1, "leaf")
+            w.box(s * (guard_w / 2 - 0.5) - 0.5, 4.5, -0.5, 1, 1, 1, "leaf")
+    if gem: w.c(0, 3.3, 1, 1, 1, gem, "gem", cz=-1.1)
+    w.c(0, 4.5, width, length, 1, blade)
+    w.c(0, 5, 1, length - 2, 1.1, fuller)
+    if glow: w.c(0, 5.5, 0.4, length - 3, 1.15, glow, "glow")
+    for s in (-1, 1):
+        w.box(s * (width / 2) - (0.5 if s > 0 else 0), 4.5, -0.5, 0.5, length, 1.02, edge)
+    tip(w, 4.5 + length, width, edge)
+    return w
+
+
+def rapier(blade, guard, grip, gem, glow, cup=5, length=22):
+    w = W()
+    w.c(0, -6, 2, 2, 2, guard)
+    w.c(0, -4, 1.5, 7, 1.5, grip)
+    knuckle_bow(w, guard)
+    w.c(0, 3, cup, 1, cup, guard)
+    if gem: w.c(0, 3, 1, 1, 1, gem, "gem", cz=-cup / 2 - 0.1)
+    for s in (-1, 1): w.box(s * (cup / 2 + 0.5) - 0.5, 3.5, -0.5, 1, 1, 1, guard)
+    w.c(0, 4, 1, length, 1, blade)
+    if glow: w.c(0, 4, 0.4, length - 2, 1.15, glow, "glow")
+    w.c(0, 4 + length, 0.5, 2, 0.6, blade)
+    return w
+
+
+def katana(blade, edge_glow, wrap, wrap2, guard, length_segments=8):
+    w = W()
+    w.c(0, -8, 2.4, 1.2, 2.4, guard)
+    w.c(0, -7, 2, 10, 2, wrap)
+    for y in range(-6, 3, 2): w.c(0, y, 2.2, 1, 2.2, wrap2)
+    w.c(0, 3, 5, 1, 5, guard)
+    w.c(0, 3, 3.6, 1.05, 5.8, guard)
+    w.c(0, 3, 5.8, 1.05, 3.6, guard)
+    w.c(0, 4, 2.4, 1.5, 1.6, "gold")
+    drift = [0, 0, 0.25, 0.5, 0.75, 1.0, 1.4, 1.8, 2.2][:length_segments]
+    for i, dx in enumerate(drift):
+        y = 5.5 + i * 3
+        w.box(-1 + dx, y, -0.5, 2, 3, 1, blade)
+        w.box(-1.4 + dx, y, -0.45, 0.5, 3, 0.9, edge_glow, "glow")
+    end = 5.5 + len(drift) * 3
+    w.box(-1 + drift[-1] + 0.4, end, -0.5, 1.4, 2, 1, blade)
+    w.box(-0.7 + drift[-1] + 0.8, end + 2, -0.5, 0.8, 1, 1, "edge")
+    return w
+
+
+def greatsword(blade, spine, edge, guard, grip, gem, glow, width=7, length=21, crystal=False):
+    w = W()
+    w.c(0, -9, 3.5, 2.5, 3.5, guard)
+    if gem: w.c(0, -8.5, 1.2, 1.2, 1.2, gem, "gem", cz=-2)
+    w.c(0, -7, 2.2, 10, 2.2, grip)
+    w.c(0, 3, width + 4, 3, 3, guard)
+    w.c(0, 6, width, length, 1.2, blade)
+    w.c(0, 6, 2, length, 1.5, spine)
+    if glow: w.c(0, 7, 0.6, length - 2, 1.7, glow, "glow")
+    for s in (-1, 1): w.box(s * (width / 2) - (1 if s > 0 else 0), 6, -0.55, 1, length, 1.1, edge)
+    if crystal:
+        for i, (dx, dy) in enumerate(((-2, 10), (2, 15), (-1.5, 20))):
+            w.c(dx, dy, 1.2, 2.5, 1.8, "ice_light")
+    tip(w, 6 + length, width, edge, d=1.2)
+    return w
+
+
+def dagger(blade, guard, grip, gem, glow, length=10, curved=False):
+    w = W()
+    w.c(0, -5.5, 2, 1.5, 2, guard)
+    if gem: w.c(0, -5, 0.8, 0.8, 0.8, gem, "gem", cz=-1.1)
+    w.c(0, -4, 1.6, 5.5, 1.6, grip)
+    w.c(0, 1.5, 5, 1, 2, guard)
+    for i in range(length // 2):
+        dx = (i * 0.35) if curved else 0
+        w.box(-1 + dx, 2.5 + i * 2, -0.5, 2, 2, 1, blade)
+        if glow: w.box(-0.25 + dx, 2.5 + i * 2, -0.55, 0.5, 2, 1.1, glow, "glow")
+    tip(w, 2.5 + length, 2, "edge")
+    return w
+
+
+def polearm(head, shaft, band, wrap, gem, glow, head_kind="leaf", length=30):
+    w = W()
+    w.c(0, -14, 2, 2, 2, band)
+    w.c(0, -12, 1.6, length, 1.6, shaft)
+    for y in range(-6, length - 12, 6): w.c(0, y, 2, 1, 2, band)
+    w.c(0, -3, 2, 6, 2, wrap)
+    top = length - 12
+    w.c(0, top, 3, 2, 3, band)
+    if head_kind == "leaf":
+        w.c(0, top + 2, 4, 6, 1, head); w.c(0, top + 8, 2, 2, 1, head); w.c(0, top + 10, 1, 2, 1, "edge")
+    elif head_kind == "glaive":
+        w.box(-1, top + 2, -0.5, 4, 9, 1, head); w.box(1, top + 11, -0.5, 2, 2, 1, head); w.box(-1, top + 4, -0.55, 1, 7, 1.1, "edge")
+    elif head_kind == "halberd":
+        w.c(0, top + 2, 1.5, 10, 1.2, head)
+        w.box(-6, top + 3, -0.5, 5, 5, 1, head); w.box(-6.5, top + 4, -0.55, 1, 3, 1.1, "edge")
+        w.box(1, top + 4, -0.5, 3, 1.5, 1, head); w.box(3.5, top + 4.5, -0.5, 1.5, 1, 1, head)
+    else:  # lance
+        for i, wd in enumerate((4, 3.2, 2.4, 1.6, 0.8)):
+            w.c(0, top + 2 + i * 2.2, wd, 2.2, wd, head)
+    if glow: w.c(0, top + 2, 0.8, 8, 1.3, glow, "glow")
+    if gem: w.c(0, top + 1, 1, 1, 1, gem, "gem", cz=-1.6)
+    return w
+
+
+def brambleguard_sword(): return longblade("steel", "edge", "leaf", "leaf", "leather", "wood", "gem_green", "g_green", leafy=True), {"len": 29}
+def dawnsteel_saber(): return longblade("steel_light", "edge", "gold", "gold", "wrap_red", "gold", "gem_gold", "g_gold", length=17, flare=True), {"len": 30}
+def riftglass_blade(): return longblade("violet_st", "g_violet", "obsidian", "black", "wrap_black", "black_hi", "gem_violet", "g_violet", length=18, width=4), {"len": 31}
+def sandsting_rapier(): return rapier("steel_light", "teal", "leather", "gem_gold", "g_gold"), {"len": 33}
+def moonthread_rapier(): return rapier("silver_blue", "steel_light", "wrap_blue", "gem_blue", "g_ice", cup=6, length=24), {"len": 35}
+def frostbite_katana(): return katana("ice_light", "g_ice", "wrap_blue", "steel_light", "silver_blue"), {"len": 40}
+def nightbloom_katana(): return katana("black_hi", "g_rose", "wrap_black", "pink", "black"), {"len": 40}
+def glacierbreaker(): return greatsword("ice", "silver_blue", "ice_light", "steel_light", "wrap_blue", "gem_blue", "g_ice", crystal=True), {"len": 38}
+def cinderfall_greatsword(): return greatsword("black", "iron_dark", "g_ember", "bronze", "wrap_red", "gem_red", "g_ember", width=8, length=23), {"len": 41}
+def soulreaver_cleaver(): return greatsword("steel_dark", "black", "g_soul", "black_hi", "wrap_black", "gem_green", "g_soul", width=8, length=22), {"len": 40}
+def thornfang_dagger(): return dagger("leaf", "wood", "leather_dk", "gem_green", "g_green", curved=True), {"len": 21}
+def duskneedle(): return dagger("violet_st", "black", "wrap_black", "gem_violet", "g_violet", length=12), {"len": 23}
+def dunewind_glaive(): return polearm("bronze", "wood", "gold_dark", "wrap_red", "gem_gold", "g_gold", "glaive"), {"len": 44}
+def frostpike_lance(): return polearm("ice_light", "silver_blue", "steel_light", "wrap_blue", "gem_blue", "g_ice", "lance"), {"len": 44}
+def emberhook_halberd(): return polearm("iron_dark", "wood", "bronze", "leather", "gem_red", "g_ember", "halberd"), {"len": 44}
+
+
 DESIGNS = {
     "wayfarer_blade": (wayfarer_blade, "sword"),
     "novice_blade": (novice_blade, "sword"),
@@ -358,6 +494,21 @@ DESIGNS = {
     "sunforge_claymore": (sunforge_claymore, "greatsword"),
     "viper_kris": (viper_kris, "dagger"),
     "skyreach_spear": (skyreach_spear, "spear"),
+    "brambleguard_sword": (brambleguard_sword, "sword"),
+    "dawnsteel_saber": (dawnsteel_saber, "sword"),
+    "riftglass_blade": (riftglass_blade, "longsword"),
+    "sandsting_rapier": (sandsting_rapier, "sword"),
+    "moonthread_rapier": (moonthread_rapier, "sword"),
+    "frostbite_katana": (frostbite_katana, "uchigatana"),
+    "nightbloom_katana": (nightbloom_katana, "uchigatana"),
+    "glacierbreaker": (glacierbreaker, "greatsword"),
+    "cinderfall_greatsword": (cinderfall_greatsword, "greatsword"),
+    "soulreaver_cleaver": (soulreaver_cleaver, "greatsword"),
+    "thornfang_dagger": (thornfang_dagger, "dagger"),
+    "duskneedle": (duskneedle, "dagger"),
+    "dunewind_glaive": (dunewind_glaive, "spear"),
+    "frostpike_lance": (frostpike_lance, "spear"),
+    "emberhook_halberd": (emberhook_halberd, "spear"),
 }
 
 GRIP_X, GRIP_Y = 4.5, -4.5  # Bedrock coords of the grip (Java -4.5, -4.5)

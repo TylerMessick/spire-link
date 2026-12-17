@@ -215,11 +215,16 @@ public class LinkMenuScreen extends Screen {
             g.fill(x, y, x + 32, y + 24, base);
             if (here) { g.fill(x - 1, y - 1, x + 33, y, CYAN); g.fill(x - 1, y + 24, x + 33, y + 25, CYAN); }
             if (Floors.bossFloor(f)) g.fill(x + 26, y + 2, x + 30, y + 6, 0xFFFF5060);
-            g.drawCenteredString(font, String.valueOf(f), x + 16, y + 8, cleared ? 0xFF0B111C : reachable ? 0xFFF4F8FF : 0xFF4A505C);
+            g.drawCenteredString(font, String.valueOf(f), x + 16, y + 4, cleared ? 0xFF0B111C : reachable ? 0xFFF4F8FF : 0xFF4A505C);
+            g.pose().pushPose();
+            g.pose().scale(0.6F, 0.6F, 1);
+            String lv = "LV " + Floors.lockLevel(f);
+            g.drawString(font, lv, Math.round((x + 16 - font.width(lv) * 0.3F) / 0.6F), Math.round((y + 15) / 0.6F), h.level() >= Floors.lockLevel(f) ? 0xFF9FF0C0 : 0xFFFF8A8A, false);
+            g.pose().popPose();
         }
         g.pose().pushPose();
         g.pose().scale(0.75F, 0.75F, 1);
-        g.drawString(font, Component.translatable("menu.spirelink.floors_hint"), Math.round((panelX() + 14) / 0.75F), Math.round((panelY() + 152) / 0.75F), 0xFF9AA8BC, false);
+        g.drawString(font, Component.translatable("menu.spirelink.floors_hint2"), Math.round((panelX() + 14) / 0.75F), Math.round((panelY() + 152) / 0.75F), 0xFF9AA8BC, false);
         g.pose().popPose();
     }
 

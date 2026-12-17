@@ -1,10 +1,14 @@
 package com.messickmedia.spirelink.world;
 
+import com.messickmedia.spirelink.world.Floors.Feature;
+import com.messickmedia.spirelink.world.Floors.Layout;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.PinkPetalsBlock;
@@ -12,14 +16,15 @@ import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
-import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds one floor a slice per tick so the server never stalls: the island body (rows of columns), then the town,
- * the labyrinth, the Sovereign's chamber, and last the trees, rocks and flowers of the field.
+ * Builds one floor from its layout, a slice per tick so the server never stalls: the island body (its shape and
+ * terrain), the town, the labyrinth, the guardian's chamber, then the floor's own features (lakes, rivers and bridges,
+ * ruins, pillars, crystals, graveyards, geysers, lava, satellite islets, cliffs) and finally trees, rocks and flowers.
+ * Everything is laid out in local coordinates (the climb runs to +x) and mirrored for floors that run west.
  */
 public final class FloorGen {
     private static final int FLAGS = 2 | 16;
@@ -28,9 +33,13 @@ public final class FloorGen {
     private final ServerLevel level;
     private final int floor, cx, seed;
     private final Theme t;
+    private final Layout L;
     private final RandomSource rand;
-    private int stage, row = -Floors.RADIUS - 8;
+    private final int span;
+    private int stage, row;
     private boolean done;
+    /** Where the village quartermaster stands (world). */
+    private BlockPos merchantAt;
 
     public FloorGen(ServerLevel level, int floor) {
         this.level = level;
@@ -38,42 +47,58 @@ public final class FloorGen {
         this.cx = Floors.centerX(floor);
         this.seed = 9001 + floor * 131;
         this.t = Theme.of(floor);
+        this.L = Floors.layout(floor);
         this.rand = RandomSource.create(seed);
+        this.span = L.radius() + (L.has(Feature.SATELLITES) ? 40 : 10);
+        this.row = -span;
     }
 
     public int floor() { return floor; }
     public boolean done() { return done; }
 
-    /** 0..1 for the "linking" banner. */
     public float progress() {
         if (done) return 1;
-        float body = (row + Floors.RADIUS + 8) / (float) (2 * Floors.RADIUS + 16);
-        return stage == 0 ? body * 0.7F : 0.7F + stage * 0.06F;
+        float body = (row + span) / (float) (2 * span);
+        return stage == 0 ? body * 0.7F : 0.7F + stage * 0.04F;
     }
 
     public void step() {
         if (done) return;
         switch (stage) {
             case 0 -> {
-                for (int i = 0; i < ROWS_PER_TICK && row <= Floors.RADIUS + 8; i++, row++) bodyRow(row);
-                if (row > Floors.RADIUS + 8) stage++;
+                for (int i = 0; i < ROWS_PER_TICK && row <= span; i++, row++) bodyRow(row);
+                if (row > span) stage++;
             }
-            case 1 -> { town(); stage++; }
-            case 2 -> { labyrinth(); stage++; }
-            case 3 -> { chamber(); stage++; }
-            case 4 -> { field(); stage++; }
+            case 1 -> { features(); stage++; }
+            case 2 -> { town(); stage++; }
+            case 3 -> { labyrinth(); stage++; }
+            case 4 -> { chamber(); stage++; }
+            case 5 -> { road(); stage++; }
+            case 6 -> { field(); stage++; }
+            case 7 -> { Waystation.spawnQuartermaster(level, floor, merchantAt); stage++; }
             default -> done = true;
         }
     }
 
     // ------------------------------------------------------------------ helpers
 
-    private void set(int x, int y, int z, BlockState s) {
-        level.setBlock(new BlockPos(x, y, z), s, FLAGS);
+    private int wx(double rel) { return (int) Math.floor(cx + L.dir() * rel); }
+
+    private void set(int rel, int y, int z, BlockState s) {
+        level.setBlock(new BlockPos(wx(rel), y, z), s, FLAGS);
     }
 
-    private void set(int x, int y, int z, Block b) {
-        set(x, y, z, b.defaultBlockState());
+    private void set(int rel, int y, int z, Block b) {
+        set(rel, y, z, b.defaultBlockState());
+    }
+
+    private BlockState get(int rel, int y, int z) {
+        return level.getBlockState(new BlockPos(wx(rel), y, z));
+    }
+
+    private void setIfAir(int rel, int y, int z, BlockState s) {
+        BlockPos p = new BlockPos(wx(rel), y, z);
+        if (level.getBlockState(p).isAir()) level.setBlock(p, s, FLAGS);
     }
 
     private static BlockState leaves(Block b) {
@@ -95,58 +120,157 @@ public final class FloorGen {
         return Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true);
     }
 
+    private Block fluid() {
+        return switch (t.id()) {
+            case "rimefrost" -> Blocks.ICE;
+            case "cinderdeep" -> Blocks.LAVA;
+            default -> Blocks.WATER;
+        };
+    }
+
+    // ------------------------------------------------------------------ shape and terrain
+
+    /** Signed distance into the island (positive inside), before edge noise. */
+    private double inside(double rel, double z) {
+        double R = L.radius();
+        double d = Math.hypot(rel, z);
+        return switch (L.shape()) {
+            case ROUND -> R - d;
+            case OVAL -> R * (1 - Math.hypot(rel / 1.0, z / 0.72)) ;
+            case TWIN -> Math.max(R * 0.62 - Math.hypot(rel + R * 0.45, z), R * 0.62 - Math.hypot(rel - R * 0.45, z));
+            case CRESCENT -> Math.min(R - d, Math.hypot(rel, z - R * 0.95) - R * 0.62);
+            case ARCHIPELAGO -> {
+                double main = R * 0.9 - d;
+                for (double[] s : satellites()) main = Math.max(main, s[2] - Math.hypot(rel - s[0], z - s[1]));
+                yield main;
+            }
+        };
+    }
+
+    /** Satellite islets: {x, z, radius} in local coordinates, away from the climb's axis. */
+    private List<double[]> satellites() {
+        List<double[]> out = new ArrayList<>();
+        if (L.shape() != Floors.Shape.ARCHIPELAGO) return out;
+        double R = L.radius();
+        double[] angles = {Math.PI * 0.5, Math.PI * 1.2, Math.PI * 1.78};
+        for (int i = 0; i < angles.length; i++) {
+            double a = angles[i] + Floors.hash(seed, i, 3) * 0.3;
+            out.add(new double[]{Math.cos(a) * (R * 0.9 + 26), Math.sin(a) * (R * 0.9 + 26), 15 + Floors.hash(seed, i, 7) * 6});
+        }
+        return out;
+    }
+
+    private double edgeNoise(double rel, double z) {
+        return (Floors.noise(seed + 3, rel / 14, z / 14) - 0.5) * 10;
+    }
+
     /** How flat the ground must be here: 1 inside built areas, fading to 0 a few blocks out. */
     private double flatness(int rel, int z) {
-        double town = Math.hypot(rel - Floors.TOWN_X, z) - Floors.TOWN_R;
-        double mx = Math.max(Math.max(Floors.MAZE_X0 - rel, rel - (Floors.MAZE_X0 + Floors.MAZE_SIZE)), 0);
-        double mz = Math.max(Math.max(Floors.MAZE_Z0 - z, z - (Floors.MAZE_Z0 + Floors.MAZE_SIZE)), 0);
+        double town = Math.hypot(rel - L.townX(), z - L.townZ()) - Floors.TOWN_R;
+        double mx = Math.max(Math.max(L.mazeX0() - rel, rel - (L.mazeX0() + L.mazeSize())), 0);
+        double mz = Math.max(Math.max(L.mazeZ0() - z, z - (L.mazeZ0() + L.mazeSize())), 0);
         double maze = Math.hypot(mx, mz);
-        double ch = Math.hypot(rel - Floors.CHAMBER_X, z) - Floors.CHAMBER_R - 1;
-        double corr = (rel > Floors.MAZE_X0 + Floors.MAZE_SIZE - 2 && rel < Floors.CHAMBER_X && Math.abs(z) < 4) ? 0 : 99;
+        double ch = Math.hypot(rel - L.chamberX(), z - L.chamberZ()) - Floors.CHAMBER_R - 1;
+        double corr = (rel > L.mazeX0() + L.mazeSize() - 2 && rel < L.chamberX() && Math.abs(z - L.chamberZ()) < 4) ? 0 : 99;
         double path = pathDistance(rel, z);
         double d = Math.min(Math.min(Math.min(town, maze), Math.min(ch, corr)), path + 2);
         return d <= 0 ? 1 : Math.max(0, 1 - d / 9);
     }
 
-    /** The paved road from town to the labyrinth's door, gently curving. */
+    /** The road from town to the labyrinth's door, gently curving between the two z positions. */
+    private double roadZ(int rel) {
+        double a = L.townX() + Floors.TOWN_R - 2, b = L.mazeX0();
+        double u = Math.max(0, Math.min(1, (rel - a) / Math.max(1, b - a)));
+        double base = L.townZ() + (L.exitZ() - L.townZ()) * (u * u * (3 - 2 * u));
+        return base + Math.sin(u * Math.PI * 2 + floor) * 3;
+    }
+
     private double pathDistance(int rel, int z) {
-        if (rel < Floors.TOWN_X + Floors.TOWN_R - 2 || rel > Floors.MAZE_X0 + 1) return 99;
-        double curve = Math.sin((rel - Floors.TOWN_X) / 9.0) * 3;
-        return Math.max(0, Math.abs(z - curve) - 1.5);
+        if (rel < L.townX() + Floors.TOWN_R - 2 || rel > L.mazeX0() + 1) return 99;
+        return Math.max(0, Math.abs(z - roadZ(rel)) - 1.5);
+    }
+
+    /** Distance to the canyon's river centre line (local x along z), or a large number. */
+    private double riverDistance(int rel, int z) {
+        if (L.terrain() != Floors.Terrain.CANYON) return 99;
+        double line = L.riverX() + Math.sin(z / 13.0 + floor) * 6;
+        return Math.abs(rel - line);
+    }
+
+    private double terrain(int rel, int z) {
+        double n = Floors.fbm(seed, rel, z);
+        double amp = L.amp();
+        double h = switch (L.terrain()) {
+            case FLAT -> (n - 0.45) * 5;
+            case ROLLING -> (n - 0.42) * 14;
+            case TERRACED -> Math.floor((n - 0.38) * 24 / 3) * 3;
+            case PEAKS -> {
+                double r = 1 - Math.abs(Floors.noise(seed + 21, rel / 18.0, z / 18.0) * 2 - 1);
+                yield r * r * 24 - 4;
+            }
+            case DUNES -> Math.sin(rel / 9.0 + Floors.noise(seed + 5, rel / 30.0, z / 30.0) * 4) * 4 + (n - 0.4) * 8;
+            case CANYON -> (n - 0.42) * 12;
+            case CRATER -> Math.pow(Math.hypot(rel, z) / L.radius(), 2) * 22 - 2 + (n - 0.5) * 4;
+        };
+        h *= amp;
+        if (L.has(Feature.CLIFFS)) {
+            for (double[] c : cliffs()) {
+                double d = Math.hypot(rel - c[0], z - c[1]);
+                if (d < c[2]) h = Math.max(h, c[3] + (n - 0.5) * 2);
+                else if (d < c[2] + 3) h = Math.max(h, c[3] * (1 - (d - c[2]) / 3));
+            }
+        }
+        return h;
+    }
+
+    private List<double[]> cliffs() {
+        List<double[]> out = new ArrayList<>();
+        RandomSource r = RandomSource.create(seed + 99);
+        int tries = 0;
+        while (out.size() < 3 && tries++ < 60) {
+            double a = r.nextDouble() * Math.PI * 2, d = 30 + r.nextDouble() * (L.radius() - 50);
+            double x = Math.cos(a) * d, z = Math.sin(a) * d;
+            if (flatnessRaw(x, z) > 0) continue;
+            out.add(new double[]{x, z, 9 + r.nextDouble() * 5, 9 + r.nextDouble() * 5});
+        }
+        return out;
+    }
+
+    private double flatnessRaw(double x, double z) {
+        return flatness((int) Math.round(x), (int) Math.round(z)) > 0 || Math.hypot(x - L.townX(), z - L.townZ()) < 40 ? 1 : 0;
     }
 
     private int surface(int rel, int z) {
         double flat = flatness(rel, z);
-        double hills = (Floors.fbm(seed, rel, z) - 0.42) * 14;
-        return Floors.Y + (int) Math.round(hills * (1 - flat));
-    }
-
-    private double edge(int rel, int z) {
-        double ang = Math.atan2(z, rel);
-        return Floors.RADIUS - 6 + Floors.noise(seed + 3, Math.cos(ang) * 4 + 9, Math.sin(ang) * 4 + 9) * 12;
+        double h = terrain(rel, z) * (1 - flat);
+        double river = riverDistance(rel, z);
+        if (river < 6 && flat < 0.5) h = Math.min(h, -6 + river);
+        return Floors.Y + (int) Math.round(h);
     }
 
     // ------------------------------------------------------------------ island body
 
     private void bodyRow(int rel) {
-        for (int z = -Floors.RADIUS - 8; z <= Floors.RADIUS + 8; z++) {
-            double d = Math.hypot(rel, z), r = edge(rel, z);
-            if (d > r) continue;
+        for (int z = -span; z <= span; z++) {
+            double in = inside(rel, z) + edgeNoise(rel, z);
+            if (in < 0) continue;
             int top = surface(rel, z);
-            double inward = (r - d) / r;
-            int depth = 3 + (int) (Math.pow(inward, 0.7) * 34 + Floors.noise(seed + 5, rel / 6.0, z / 6.0) * 8);
-            int x = cx + rel;
+            double inward = Math.min(1, in / 60.0);
+            int depth = 4 + (int) (Math.pow(inward, 0.7) * 34 + Floors.noise(seed + 5, rel / 6.0, z / 6.0) * 8);
             for (int y = top - depth; y <= top; y++) {
                 Block b;
                 if (y == top) b = t.top();
                 else if (y >= top - 3) b = t.sub();
-                else b = (Floors.hash(seed + y, x, z) < 0.08) ? t.brickAlt() : t.stone();
-                set(x, y, z, b);
+                else b = (Floors.hash(seed + y, rel, z) < 0.08) ? t.brickAlt() : t.stone();
+                set(rel, y, z, b);
             }
-            // a few hanging roots and drips under the rim
-            if (inward < 0.25 && Floors.hash(seed + 41, x, z) < 0.05) {
-                int len = 2 + (int) (Floors.hash(seed + 42, x, z) * 5);
-                for (int k = 1; k <= len; k++) set(x, top - depth - k, z, k == len ? t.glow() : t.stone());
+            // rivers fill the canyon floor
+            if (riverDistance(rel, z) < 4 && flatness(rel, z) < 0.5) {
+                for (int y = top + 1; y <= Floors.Y - 3; y++) set(rel, y, z, fluid());
+            }
+            if (inward < 0.18 && Floors.hash(seed + 41, rel, z) < 0.05) {
+                int len = 2 + (int) (Floors.hash(seed + 42, rel, z) * 5);
+                for (int k = 1; k <= len; k++) set(rel, top - depth - k, z, k == len ? t.glow() : t.stone());
             }
         }
     }
@@ -154,8 +278,7 @@ public final class FloorGen {
     // ------------------------------------------------------------------ town
 
     private void town() {
-        int tx = cx + Floors.TOWN_X, y = Floors.Y;
-        // plaza: concentric rings of masonry
+        int tx = L.townX(), tz = L.townZ(), y = Floors.Y;
         for (int dx = -Floors.TOWN_R; dx <= Floors.TOWN_R; dx++) {
             for (int dz = -Floors.TOWN_R; dz <= Floors.TOWN_R; dz++) {
                 double d = Math.hypot(dx, dz);
@@ -165,40 +288,50 @@ public final class FloorGen {
                 else if (Math.abs(d - 8) < 0.6 || Math.abs(d - 15) < 0.6) b = t.brickAlt();
                 else if (d < 15.5) b = t.path();
                 else b = t.top();
-                set(tx + dx, y, dz, b);
-                for (int k = 1; k <= 6; k++) set(tx + dx, y + k, dz, Blocks.AIR);
+                set(tx + dx, y, tz + dz, b);
+                for (int k = 1; k <= 7; k++) set(tx + dx, y + k, tz + dz, Blocks.AIR);
+                // the town sits on solid ground even over a river or a valley
+                for (int k = 1; k <= 6 && get(tx + dx, y - k, tz + dz).isAir(); k++) set(tx + dx, y - k, tz + dz, t.stone());
             }
         }
-        // waycrystal plinth: stepped base, pillar, glowing heart; the floating crystal above it is drawn by the client
-        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-            set(tx + dx, y + 1, dz, Math.abs(dx) == 2 || Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
+            set(tx + dx, y + 1, tz + dz, Math.abs(dx) == 2 || Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            set(tx + dx, y + 2, tz + dz, Math.abs(dx) + Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
+        set(tx, y + 3, tz, t.brick());
+        set(tx, y + 4, tz, t.glow());
+        // cottages: four, five or six, turned to face the plaza
+        int houses = 4 + floor % 3;
+        for (int i = 0; i < houses; i++) {
+            double a = Math.PI / 4 + i * Math.PI * 2 / houses + floor * 0.3;
+            int hx = tx + (int) Math.round(Math.cos(a) * 13), hz = tz + (int) Math.round(Math.sin(a) * 13);
+            if (Math.abs(hz - tz) < 4 && Math.cos(a) > 0) continue; // keep the road east clear
+            cottage(hx, y + 1, hz, -Integer.signum((int) Math.round(Math.cos(a) * 10)));
         }
-        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) set(tx + dx, y + 2, dz, Math.abs(dx) + Math.abs(dz) == 2 ? slab(t.roof(), SlabType.BOTTOM) : t.brick().defaultBlockState());
-        set(tx, y + 3, 0, t.brick());
-        set(tx, y + 4, 0, t.glow());
-        // four cottages on the diagonals, doors facing the plaza
-        int[][] spots = {{-11, -11}, {11, -11}, {-11, 11}, {11, 11}};
-        for (int[] s : spots) cottage(tx + s[0], y + 1, s[1], -Integer.signum(s[0]), -Integer.signum(s[1]));
-        // lamp posts ring
         for (int i = 0; i < 8; i++) {
             double a = i * Math.PI / 4 + Math.PI / 8;
-            int lx = tx + (int) Math.round(Math.cos(a) * 12.5), lz = (int) Math.round(Math.sin(a) * 12.5);
+            int lx = tx + (int) Math.round(Math.cos(a) * 18.5), lz = tz + (int) Math.round(Math.sin(a) * 18.5);
             set(lx, y + 1, lz, t.brick());
             set(lx, y + 2, lz, Blocks.DARK_OAK_FENCE);
             set(lx, y + 3, lz, Blocks.DARK_OAK_FENCE);
             set(lx, y + 4, lz, t.glow());
         }
-        // fountain-like planters at the cardinal points
-        for (int i = 0; i < 4; i++) {
-            int px = tx + (i == 0 ? 6 : i == 1 ? -6 : 0), pz = i == 2 ? 6 : i == 3 ? -6 : 0;
-            if (i < 2) continue; // keep the east-west road open
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) set(px + dx, y + 1, pz + dz, dx == 0 && dz == 0 ? t.top().defaultBlockState() : slab(t.roof(), SlabType.BOTTOM));
-            set(px, y + 2, pz, leaves(t.leaves()));
+        // the quartermaster's stall
+        int sx = tx - 6, sz = tz + 7;
+        for (int dx = -1; dx <= 1; dx++) {
+            set(sx + dx, y + 1, sz - 1, t.planks());
+            set(sx + dx, y + 4, sz - 1, slab(t.roof(), SlabType.BOTTOM));
+            set(sx + dx, y + 4, sz, slab(t.roof(), SlabType.BOTTOM));
+            set(sx + dx, y + 4, sz + 1, slab(t.roof(), SlabType.BOTTOM));
         }
+        set(sx - 1, y + 2, sz + 1, Blocks.DARK_OAK_FENCE); set(sx - 1, y + 3, sz + 1, Blocks.DARK_OAK_FENCE);
+        set(sx + 1, y + 2, sz + 1, Blocks.DARK_OAK_FENCE); set(sx + 1, y + 3, sz + 1, Blocks.DARK_OAK_FENCE);
+        set(sx, y + 3, sz, hangingLantern());
+        merchantAt = new BlockPos(wx(sx), y + 1, sz);
     }
 
-    private void cottage(int x0, int y, int z0, int fx, int fz) {
-        int w = 3; // half-size: 7x7 footprint
+    private void cottage(int x0, int y, int z0, int face) {
+        int w = 3;
         for (int dx = -w; dx <= w; dx++) for (int dz = -w; dz <= w; dz++) {
             boolean wall = Math.abs(dx) == w || Math.abs(dz) == w;
             boolean corner = Math.abs(dx) == w && Math.abs(dz) == w;
@@ -213,11 +346,10 @@ public final class FloorGen {
                 set(x0 + dx, y + k, z0 + dz, s);
             }
         }
-        // door opening facing the plaza (on the x side)
-        set(x0 + fx * w, y, z0, Blocks.AIR);
-        set(x0 + fx * w, y + 1, z0, Blocks.AIR);
-        set(x0 + fx * (w + 1), y + 2, z0, Blocks.LANTERN);
-        // stepped roof
+        int f = face == 0 ? 1 : face;
+        set(x0 + f * w, y, z0, Blocks.AIR);
+        set(x0 + f * w, y + 1, z0, Blocks.AIR);
+        set(x0 + f * (w + 1), y + 2, z0, Blocks.LANTERN);
         for (int k = 0; k <= w + 1; k++) {
             int r = w + 1 - k;
             for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
@@ -226,16 +358,19 @@ public final class FloorGen {
             }
         }
         set(x0, y + 3, z0, hangingLantern());
+        set(x0 - f * 2, y, z0 + 2, Blocks.CHEST);
+        Waystation.fillChest(level, new BlockPos(wx(x0 - f * 2), y, z0 + 2), floor, rand, true);
     }
 
     // ------------------------------------------------------------------ labyrinth
 
     private void labyrinth() {
-        int n = Floors.MAZE_CELLS, c = Floors.CELL, x0 = cx + Floors.MAZE_X0, z0 = Floors.MAZE_Z0, y = Floors.Y, h = 5;
-        boolean[][] open = new boolean[n * 2 + 1][n * 2 + 1]; // grid of cells and walls
+        int n = L.cells(), c = Floors.CELL, x0 = L.mazeX0(), z0 = L.mazeZ0(), y = Floors.Y, h = L.wallH();
+        boolean[][] open = new boolean[n * 2 + 1][n * 2 + 1];
         boolean[][] seen = new boolean[n][n];
         List<int[]> stack = new ArrayList<>();
-        int midRow = n / 2;
+        List<int[]> deadEnds = new ArrayList<>();
+        int midRow = L.mid();
         stack.add(new int[]{0, midRow});
         seen[0][midRow] = true;
         open[1][midRow * 2 + 1] = true;
@@ -247,25 +382,25 @@ public final class FloorGen {
                 int nx = cur[0] + d[0], nz = cur[1] + d[1];
                 if (nx >= 0 && nz >= 0 && nx < n && nz < n && !seen[nx][nz]) next.add(new int[]{nx, nz, d[0], d[1]});
             }
-            if (next.isEmpty()) { stack.remove(stack.size() - 1); continue; }
+            if (next.isEmpty()) {
+                deadEnds.add(cur);
+                stack.remove(stack.size() - 1);
+                continue;
+            }
             int[] pick = next.get(rand.nextInt(next.size()));
             open[cur[0] * 2 + 1 + pick[2]][cur[1] * 2 + 1 + pick[3]] = true;
             open[pick[0] * 2 + 1][pick[1] * 2 + 1] = true;
             seen[pick[0]][pick[1]] = true;
             stack.add(new int[]{pick[0], pick[1]});
         }
-        // a few loops so it is a labyrinth, not a single corridor
         for (int i = 0; i < n; i++) {
             int gx = 1 + rand.nextInt(n * 2 - 1), gz = 1 + rand.nextInt(n * 2 - 1);
             if ((gx + gz) % 2 == 1) open[gx][gz] = true;
         }
-        // entrance (west, middle row) and exit (east, middle row)
         open[0][midRow * 2 + 1] = true;
         open[n * 2][midRow * 2 + 1] = true;
-
-        for (int lx = 0; lx < Floors.MAZE_SIZE; lx++) {
-            for (int lz = 0; lz < Floors.MAZE_SIZE; lz++) {
-                // wall lines map to even grid indices, cell interiors to odd ones
+        for (int lx = 0; lx < L.mazeSize(); lx++) {
+            for (int lz = 0; lz < L.mazeSize(); lz++) {
                 int gx = lx % c == 0 ? lx / c * 2 : lx / c * 2 + 1, gz = lz % c == 0 ? lz / c * 2 : lz / c * 2 + 1;
                 boolean cellWall = lx % c == 0 || lz % c == 0;
                 boolean pillar = lx % c == 0 && lz % c == 0;
@@ -277,11 +412,19 @@ public final class FloorGen {
                     set(x, y + k, z, b);
                 }
                 set(x, y + h + 1, z, t.brick());
-                // lights: a hanging lantern in the middle of every other cell
+                for (int k = 1; k <= 8 && get(x, y - k, z).isAir(); k++) set(x, y - k, z, t.stone());
                 if (!cellWall && lx % c == c / 2 && lz % c == c / 2 && ((lx / c + lz / c) % 2 == 0)) set(x, y + h, z, hangingLantern());
             }
         }
-        // archway ornaments at the entrance and exit
+        // treasure at a few dead ends
+        int chests = 0;
+        for (int[] d : deadEnds) {
+            if (chests >= 3 || d[0] == 0 || rand.nextFloat() > 0.5F) continue;
+            int x = x0 + d[0] * c + c / 2, z = z0 + d[1] * c + c / 2;
+            set(x, y + 1, z, Blocks.CHEST);
+            Waystation.fillChest(level, new BlockPos(wx(x), y + 1, z), floor, rand, false);
+            chests++;
+        }
         int mz = z0 + midRow * c + c / 2;
         for (int k = 1; k <= h + 2; k++) {
             set(x0 - 1, y + k, mz - 2, t.accent());
@@ -294,84 +437,270 @@ public final class FloorGen {
     // ------------------------------------------------------------------ chamber
 
     private void chamber() {
-        int ccx = cx + Floors.CHAMBER_X, y = Floors.Y, r = Floors.CHAMBER_R;
-        int exitX = cx + Floors.MAZE_X0 + Floors.MAZE_SIZE;
-        // corridor from the labyrinth exit to the chamber, with the sealing door frame at its end
+        int ccx = L.chamberX(), ccz = L.chamberZ(), y = Floors.Y, r = Floors.CHAMBER_R;
+        int exitX = L.mazeX0() + L.mazeSize();
         for (int x = exitX; x <= ccx - r; x++) for (int dz = -2; dz <= 2; dz++) {
-            set(x, y, dz, Math.abs(dz) == 2 ? t.brickAlt() : t.path());
-            for (int k = 1; k <= 5; k++) set(x, y + k, dz, Math.abs(dz) == 2 ? t.brick().defaultBlockState() : Blocks.AIR.defaultBlockState());
-            set(x, y + 6, dz, slab(t.roof(), SlabType.BOTTOM));
+            int z = ccz + dz;
+            set(x, y, z, Math.abs(dz) == 2 ? t.brickAlt() : t.path());
+            for (int k = 1; k <= 5; k++) set(x, y + k, z, Math.abs(dz) == 2 ? t.brick().defaultBlockState() : Blocks.AIR.defaultBlockState());
+            set(x, y + 6, z, slab(t.roof(), SlabType.BOTTOM));
+            for (int k = 1; k <= 6 && get(x, y - k, z).isAir(); k++) set(x, y - k, z, t.stone());
         }
-        // arena floor: rings and a sigil star
         for (int dx = -r - 1; dx <= r + 1; dx++) for (int dz = -r - 1; dz <= r + 1; dz++) {
             double d = Math.hypot(dx, dz);
             if (d > r + 1.2) continue;
-            int x = ccx + dx;
+            int x = ccx + dx, z = ccz + dz;
             double ang = Math.atan2(dz, dx);
             boolean star = Math.abs(Math.sin(ang * 3)) * d < 1.1 && d < r - 2;
             Block b = d > r - 0.5 ? t.brick() : Math.abs(d - (r - 3)) < 0.55 || Math.abs(d - 4) < 0.55 ? t.accent() : star ? t.brickAlt() : t.path();
-            set(x, y, dz, b);
-            for (int k = 1; k <= 9; k++) set(x, y + k, dz, Blocks.AIR);
-            // outer wall
+            set(x, y, z, b);
+            for (int k = 1; k <= 9; k++) set(x, y + k, z, Blocks.AIR);
+            for (int k = 1; k <= 8 && get(x, y - k, z).isAir(); k++) set(x, y - k, z, t.stone());
             if (d > r - 0.5 && d <= r + 1.2) {
                 boolean door = dx < 0 && Math.abs(dz) <= 1;
-                for (int k = 1; k <= 7; k++) set(x, y + k, dz, door && k <= 4 ? Blocks.AIR.defaultBlockState() : t.brick().defaultBlockState());
+                for (int k = 1; k <= 7; k++) set(x, y + k, z, door && k <= 4 ? Blocks.AIR.defaultBlockState() : t.brick().defaultBlockState());
             }
         }
-        // pillars with braziers
         for (int i = 0; i < 10; i++) {
             double a = i * Math.PI * 2 / 10 + Math.PI / 10;
-            int px = ccx + (int) Math.round(Math.cos(a) * (r - 1.5)), pz = (int) Math.round(Math.sin(a) * (r - 1.5));
+            int px = ccx + (int) Math.round(Math.cos(a) * (r - 1.5)), pz = ccz + (int) Math.round(Math.sin(a) * (r - 1.5));
             for (int k = 1; k <= 8; k++) set(px, y + k, pz, k == 8 ? t.glow().defaultBlockState() : log(t.log(), Direction.Axis.Y));
             set(px, y + 9, pz, slab(t.roof(), SlabType.BOTTOM));
         }
-        // the dais and the gate arch up to the next floor
-        int dx0 = cx + Floors.DAIS_X;
+        int d0 = L.daisX();
         for (int ax = -3; ax <= 3; ax++) for (int az = -3; az <= 3; az++) {
             if (ax * ax + az * az > 10) continue;
-            set(dx0 + ax, y + 1, az, ax * ax + az * az <= 2 ? t.accent() : t.brick());
+            set(d0 + ax, y + 1, ccz + az, ax * ax + az * az <= 2 ? t.accent() : t.brick());
         }
         for (int k = 2; k <= 7; k++) {
-            set(dx0 + 1, y + k, -3, t.accent());
-            set(dx0 + 1, y + k, 3, t.accent());
+            set(d0 + 1, y + k, ccz - 3, t.accent());
+            set(d0 + 1, y + k, ccz + 3, t.accent());
         }
-        for (int az = -3; az <= 3; az++) set(dx0 + 1, y + 8, az, Math.abs(az) <= 1 ? t.glow() : t.accent());
-        for (int az = -2; az <= 2; az++) set(dx0 + 1, y + 7, az, Math.abs(az) == 2 ? t.accent().defaultBlockState() : Blocks.AIR.defaultBlockState());
+        for (int az = -3; az <= 3; az++) set(d0 + 1, y + 8, ccz + az, Math.abs(az) <= 1 ? t.glow() : t.accent());
+        for (int az = -2; az <= 2; az++) set(d0 + 1, y + 7, ccz + az, Math.abs(az) == 2 ? t.accent().defaultBlockState() : Blocks.AIR.defaultBlockState());
+    }
+
+    // ------------------------------------------------------------------ road and bridges
+
+    private void road() {
+        for (int rel = L.townX() + Floors.TOWN_R - 2; rel <= L.mazeX0(); rel++) {
+            int rz = (int) Math.round(roadZ(rel));
+            boolean overRiver = riverDistance(rel, rz) < 5;
+            for (int z = rz - 3; z <= rz + 3; z++) {
+                if (pathDistance(rel, z) > 0) continue;
+                if (overRiver) {
+                    set(rel, Floors.Y, z, t.planks());
+                    if (Math.abs(z - rz) >= 2) set(rel, Floors.Y + 1, z, Blocks.DARK_OAK_FENCE);
+                } else {
+                    set(rel, Floors.Y, z, Floors.hash(seed + 9, rel, z) < 0.15 ? t.brickAlt() : t.path());
+                    for (int k = 1; k <= 6 && get(rel, Floors.Y - k, z).isAir(); k++) set(rel, Floors.Y - k, z, t.stone());
+                }
+                for (int k = 1; k <= 3; k++) if (!(overRiver && Math.abs(z - rz) >= 2 && k == 1)) set(rel, Floors.Y + k, z, Blocks.AIR);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ features
+
+    private int[] randomFieldSpot(double margin, double clearance) {
+        for (int i = 0; i < 80; i++) {
+            int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
+            if (inside(rel, z) < margin) continue;
+            boolean clear = true;
+            for (int dx = -1; dx <= 1 && clear; dx++) for (int dz = -1; dz <= 1 && clear; dz++)
+                if (flatness(rel + (int) (dx * clearance), z + (int) (dz * clearance)) > 0.05) clear = false;
+            if (clear && riverDistance(rel, z) > clearance) return new int[]{rel, z};
+        }
+        return null;
+    }
+
+    private void features() {
+        if (L.has(Feature.LAKE)) lake();
+        if (L.has(Feature.SATELLITES)) bridges();
+        if (L.has(Feature.RUINS)) for (int i = 0; i < 5; i++) ruin(i == 0);
+        if (L.has(Feature.PILLARS)) for (int i = 0; i < 12; i++) pillar();
+        if (L.has(Feature.CRYSTALS)) for (int i = 0; i < 16; i++) crystal();
+        if (L.has(Feature.GRAVEYARD)) graveyard();
+        if (L.has(Feature.LAVA_POOLS)) for (int i = 0; i < 6; i++) lavaPool();
+        if (L.has(Feature.GEYSERS)) for (int i = 0; i < 8; i++) geyser();
+        if (L.has(Feature.CLIFFS)) for (double[] c : cliffs()) {
+            int x = (int) c[0], z = (int) c[1];
+            int y = surface(x, z) + 1;
+            set(x, y, z, Blocks.CHEST);
+            Waystation.fillChest(level, new BlockPos(wx(x), y, z), floor, rand, false);
+        }
+    }
+
+    private void lake() {
+        int[] p = randomFieldSpot(28, 14);
+        if (p == null) return;
+        double r = 10 + rand.nextDouble() * 4;
+        int ir = (int) Math.ceil(r);
+        for (int dx = -ir; dx <= ir; dx++) for (int dz = -ir; dz <= ir; dz++) {
+            double d = Math.hypot(dx, dz) + (Floors.noise(seed + 61, dx / 4.0, dz / 4.0) - 0.5) * 3;
+            if (d > r) continue;
+            int x = p[0] + dx, z = p[1] + dz;
+            int top = surface(x, z);
+            int depth = (int) Math.round((1 - d / r) * 4) + 1;
+            for (int k = 0; k < depth; k++) set(x, top - k, z, k == 0 && fluid() == Blocks.ICE ? Blocks.ICE : fluid());
+            set(x, top - depth, z, d > r - 2 ? Blocks.SAND : Blocks.GRAVEL);
+            for (int k = 1; k <= 3; k++) set(x, top + k, z, Blocks.AIR);
+        }
+    }
+
+    private void bridges() {
+        for (double[] s : satellites()) {
+            double ang = Math.atan2(s[1], s[0]);
+            double startD = L.radius() * 0.9 - 6, endD = Math.hypot(s[0], s[1]) - s[2] + 4;
+            for (double d = startD; d <= endD; d += 0.5) {
+                int x = (int) Math.round(Math.cos(ang) * d), z = (int) Math.round(Math.sin(ang) * d);
+                double nx = -Math.sin(ang), nz = Math.cos(ang);
+                for (int w = -1; w <= 1; w++) {
+                    int bx = x + (int) Math.round(nx * w), bz = z + (int) Math.round(nz * w);
+                    set(bx, Floors.Y, bz, t.planks());
+                    set(bx, Floors.Y + 1, bz, Blocks.AIR);
+                    set(bx, Floors.Y + 2, bz, Blocks.AIR);
+                }
+                int rx = x + (int) Math.round(nx * 2), rz = z + (int) Math.round(nz * 2), lx = x - (int) Math.round(nx * 2), lz = z - (int) Math.round(nz * 2);
+                set(rx, Floors.Y + 1, rz, Blocks.DARK_OAK_FENCE);
+                set(lx, Floors.Y + 1, lz, Blocks.DARK_OAK_FENCE);
+            }
+            int sx = (int) s[0], sz = (int) s[1];
+            int y = surface(sx, sz) + 1;
+            ruinAt(sx + 3, sz + 3, true);
+            tree(sx - 4, surface(sx - 4, sz - 3) + 1, sz - 3);
+            set(sx, y, sz, t.glow());
+        }
+    }
+
+    private void ruin(boolean chest) {
+        int[] p = randomFieldSpot(14, 6);
+        if (p != null) ruinAt(p[0], p[1], chest);
+    }
+
+    private void ruinAt(int x0, int z0, boolean chest) {
+        int y = surface(x0, z0);
+        int w = 3 + rand.nextInt(3);
+        for (int i = -w; i <= w; i++) {
+            int hA = 1 + (int) (Floors.hash(seed + 5, x0 + i, z0) * 5), hB = 1 + (int) (Floors.hash(seed + 6, x0, z0 + i) * 4);
+            for (int k = 1; k <= hA; k++) set(x0 + i, y + k, z0 - w, k == hA ? t.brickAlt() : t.brick());
+            if (i > -w / 2) for (int k = 1; k <= hB; k++) set(x0 - w, y + k, z0 + i, k == hB ? t.brickAlt() : t.brick());
+            set(x0 + i, y, z0 + i / 2, t.path());
+        }
+        // a fallen arch
+        for (int k = 1; k <= 5; k++) { set(x0 + w, y + k, z0 - 1, t.brick()); set(x0 + w, y + k, z0 + 2, t.brick()); }
+        set(x0 + w, y + 6, z0, t.accent()); set(x0 + w, y + 6, z0 + 1, t.accent());
+        if (chest) {
+            set(x0, y + 1, z0, Blocks.CHEST);
+            Waystation.fillChest(level, new BlockPos(wx(x0), y + 1, z0), floor, rand, false);
+        }
+    }
+
+    private void pillar() {
+        int[] p = randomFieldSpot(10, 3);
+        if (p == null) return;
+        int y = surface(p[0], p[1]);
+        int h = 6 + rand.nextInt(11);
+        Block b = t.id().equals("cinderdeep") ? Blocks.BASALT : t.id().equals("dunescar") ? Blocks.SANDSTONE : t.stone();
+        for (int k = 1; k <= h; k++) {
+            set(p[0], y + k, p[1], b);
+            if (k < h - 2) { set(p[0] + 1, y + k, p[1], b); set(p[0], y + k, p[1] + 1, b); set(p[0] + 1, y + k, p[1] + 1, b); }
+        }
+        set(p[0], y + h + 1, p[1], t.glow());
+    }
+
+    private void crystal() {
+        int[] p = randomFieldSpot(8, 3);
+        if (p == null) return;
+        int y = surface(p[0], p[1]);
+        boolean ice = t.id().equals("rimefrost");
+        Block core = ice ? Blocks.PACKED_ICE : Blocks.AMETHYST_BLOCK, tip = ice ? Blocks.BLUE_ICE : Blocks.BUDDING_AMETHYST;
+        int h = 4 + rand.nextInt(7);
+        double lean = rand.nextDouble() * Math.PI * 2;
+        for (int k = 1; k <= h; k++) {
+            int ox = (int) Math.round(Math.cos(lean) * k * 0.25), oz = (int) Math.round(Math.sin(lean) * k * 0.25);
+            set(p[0] + ox, y + k, p[1] + oz, k > h - 2 ? tip : core);
+            if (k < h / 2) { set(p[0] + ox + 1, y + k, p[1] + oz, core); set(p[0] + ox, y + k, p[1] + oz + 1, core); }
+        }
+        if (!ice) setIfAir(p[0], y + 1, p[1] + 2, Blocks.AMETHYST_CLUSTER.defaultBlockState());
+    }
+
+    private void graveyard() {
+        int[] p = randomFieldSpot(26, 12);
+        if (p == null) return;
+        int x0 = p[0], z0 = p[1], y = surface(x0, z0);
+        for (int dx = -10; dx <= 10; dx++) for (int dz = -7; dz <= 7; dz++) {
+            int x = x0 + dx, z = z0 + dz;
+            set(x, y, z, Floors.hash(seed + 7, x, z) < 0.3 ? Blocks.COARSE_DIRT : Blocks.PODZOL);
+            for (int k = 1; k <= 4; k++) set(x, y + k, z, Blocks.AIR);
+            if (Math.abs(dx) == 10 || Math.abs(dz) == 7) set(x, y + 1, z, Blocks.DARK_OAK_FENCE);
+            else if (dx % 3 == 0 && dz % 3 == 0 && Math.abs(dz) < 6) {
+                set(x, y + 1, z, Blocks.CHISELED_STONE_BRICKS);
+                set(x, y + 2, z, slab(Blocks.STONE_BRICK_SLAB, SlabType.BOTTOM));
+            }
+        }
+        set(x0 - 10, y + 1, z0, Blocks.AIR);
+        for (int i = 0; i < 4; i++) set(x0 + (i - 2) * 6, y + 2, z0 + 7, Blocks.SOUL_LANTERN);
+        // a crypt with a chest
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int k = 1; k <= 4; k++) {
+            boolean wall = Math.abs(dx) == 2 || Math.abs(dz) == 2;
+            set(x0 + dx, y + k, z0 + dz, k == 4 ? t.brick().defaultBlockState() : wall ? (dx == -2 && dz == 0 && k <= 2 ? Blocks.AIR.defaultBlockState() : t.brickAlt().defaultBlockState()) : Blocks.AIR.defaultBlockState());
+        }
+        set(x0, y + 1, z0, Blocks.CHEST);
+        Waystation.fillChest(level, new BlockPos(wx(x0), y + 1, z0), floor, rand, false);
+        set(x0 + 1, y + 3, z0, Blocks.SOUL_LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+    }
+
+    private void lavaPool() {
+        int[] p = randomFieldSpot(10, 5);
+        if (p == null) return;
+        int r = 2 + rand.nextInt(3), y = surface(p[0], p[1]);
+        for (int dx = -r - 1; dx <= r + 1; dx++) for (int dz = -r - 1; dz <= r + 1; dz++) {
+            double d = Math.hypot(dx, dz);
+            if (d > r + 1) continue;
+            set(p[0] + dx, y, p[1] + dz, d > r ? Blocks.POLISHED_BLACKSTONE : Blocks.LAVA);
+            if (d <= r) set(p[0] + dx, y - 1, p[1] + dz, Blocks.BLACKSTONE);
+            for (int k = 1; k <= 2; k++) set(p[0] + dx, y + k, p[1] + dz, Blocks.AIR);
+        }
+    }
+
+    private void geyser() {
+        int[] p = randomFieldSpot(8, 3);
+        if (p == null) return;
+        int y = surface(p[0], p[1]);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) set(p[0] + dx, y, p[1] + dz, Blocks.MAGMA_BLOCK);
+        set(p[0], y, p[1], Blocks.HAY_BLOCK); // campfire smoke rises higher over hay
+        set(p[0], y + 1, p[1], Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true).setValue(CampfireBlock.SIGNAL_FIRE, true));
     }
 
     // ------------------------------------------------------------------ field
 
     private void field() {
-        int placedTrees = 0, tries = 0;
-        while (placedTrees < 34 && tries++ < 600) {
-            int rel = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS, z = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS;
-            if (Math.hypot(rel, z) > edge(rel, z) - 8 || flatness(rel, z) > 0.05) continue;
-            tree(cx + rel, surface(rel, z) + 1, z);
-            placedTrees++;
+        int targetTrees = L.has(Feature.ORCHARD) ? 76 : t.tree() == Theme.Tree.FUNGUS ? 24 : 34;
+        int placed = 0, tries = 0;
+        while (placed < targetTrees && tries++ < 1400) {
+            int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
+            if (inside(rel, z) < 8 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 6) continue;
+            int y = surface(rel, z);
+            if (!get(rel, y, z).is(t.top()) && !get(rel, y, z).is(t.sub())) continue;
+            tree(rel, y + 1, z);
+            placed++;
         }
         for (int i = 0; i < 26; i++) {
-            int rel = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS, z = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS;
-            if (Math.hypot(rel, z) > edge(rel, z) - 5 || flatness(rel, z) > 0.05) continue;
-            rock(cx + rel, surface(rel, z), z);
+            int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
+            if (inside(rel, z) < 5 || flatness(rel, z) > 0.05 || riverDistance(rel, z) < 5) continue;
+            rock(rel, surface(rel, z), z);
         }
-        for (int i = 0; i < 900; i++) {
-            int rel = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS, z = rand.nextInt(Floors.RADIUS * 2) - Floors.RADIUS;
-            if (Math.hypot(rel, z) > edge(rel, z) - 2 || flatness(rel, z) > 0.2) continue;
+        for (int i = 0; i < 1100; i++) {
+            int rel = rand.nextInt(L.radius() * 2) - L.radius(), z = rand.nextInt(L.radius() * 2) - L.radius();
+            if (inside(rel, z) < 2 || flatness(rel, z) > 0.2) continue;
             int y = surface(rel, z) + 1;
-            BlockPos p = new BlockPos(cx + rel, y, z);
-            if (!level.getBlockState(p).isAir() || level.getBlockState(p.below()).isAir()) continue;
+            BlockPos p = new BlockPos(wx(rel), y, z);
+            if (!level.getBlockState(p).isAir() || !level.getBlockState(p.below()).is(t.top())) continue;
             Block f = t.flora().get(rand.nextInt(t.flora().size()));
             BlockState s = f.defaultBlockState();
             if (s.hasProperty(PinkPetalsBlock.AMOUNT)) s = s.setValue(PinkPetalsBlock.AMOUNT, 1 + rand.nextInt(4));
             level.setBlock(p, s, FLAGS);
-        }
-        // the road from town to the labyrinth door
-        for (int rel = Floors.TOWN_X + Floors.TOWN_R - 2; rel <= Floors.MAZE_X0; rel++) {
-            for (int z = -6; z <= 6; z++) {
-                if (pathDistance(rel, z) > 0) continue;
-                set(cx + rel, Floors.Y, z, Floors.hash(seed + 9, rel, z) < 0.15 ? t.brickAlt() : t.path());
-                for (int k = 1; k <= 3; k++) set(cx + rel, Floors.Y + k, z, Blocks.AIR);
-            }
         }
     }
 
@@ -453,13 +782,7 @@ public final class FloorGen {
         int ir = (int) Math.ceil(r);
         for (int dx = -ir; dx <= ir; dx++) for (int dy = 0; dy <= ir; dy++) for (int dz = -ir; dz <= ir; dz++) {
             if (dx * dx + dy * dy * 1.6 + dz * dz > r * r) continue;
-            Block b = Floors.hash(seed + 3, x + dx, z + dz + dy) < 0.3 ? t.brickAlt() : t.stone();
-            set(x + dx, y + dy, z + dz, b);
+            set(x + dx, y + dy, z + dz, Floors.hash(seed + 3, x + dx, z + dz + dy) < 0.3 ? t.brickAlt() : t.stone());
         }
-    }
-
-    private void setIfAir(int x, int y, int z, BlockState s) {
-        BlockPos p = new BlockPos(x, y, z);
-        if (level.getBlockState(p).isAir()) level.setBlock(p, s, FLAGS);
     }
 }

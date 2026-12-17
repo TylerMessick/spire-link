@@ -78,6 +78,14 @@ public final class FiendRenderers {
         @Override protected void scale(Fiends.DuskWraith e, PoseStack ps, float pt) { ps.translate(0.0F, 1.3125F, 0.1875F); }
     }
 
+    /** The vanilla ravager model is typed to Ravager itself, so this one renderer is registered through a raw type. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void registerRavager(EntityRenderersEvent.RegisterRenderers e) {
+        e.registerEntityRenderer((net.minecraft.world.entity.EntityType) ModRegistries.TOLLING_RAVAGER.get(),
+                (net.minecraft.client.renderer.entity.EntityRendererProvider) ctx -> new Simple<net.minecraft.world.entity.monster.Ravager, RavagerModel>(ctx,
+                        new RavagerModel(ctx.bakeLayer(ModelLayers.RAVAGER)), 1.2F, "tolling_ravager"));
+    }
+
     public static void register(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(ModRegistries.HOLLOW_GHOUL.get(), ctx -> new Humanoid<Fiends.HollowGhoul, ZombieModel<Fiends.HollowGhoul>>(ctx, new ZombieModel<>(ctx.bakeLayer(ModelLayers.ZOMBIE)), 0.5F, "hollow_ghoul"));
         e.registerEntityRenderer(ModRegistries.GRAVE_CALLER.get(), ctx -> new Humanoid<Fiends.GraveCaller, ZombieModel<Fiends.GraveCaller>>(ctx, new ZombieModel<>(ctx.bakeLayer(ModelLayers.ZOMBIE)), 0.6F, "grave_caller"));
@@ -86,6 +94,6 @@ public final class FiendRenderers {
         e.registerEntityRenderer(ModRegistries.EMBER_FUSE.get(), Fuse::new);
         e.registerEntityRenderer(ModRegistries.DUSK_WRAITH.get(), Wraith::new);
         e.registerEntityRenderer(ModRegistries.HEX_VESSEL.get(), ctx -> new Simple<Fiends.HexVessel, WitchModel<Fiends.HexVessel>>(ctx, new WitchModel<>(ctx.bakeLayer(ModelLayers.WITCH)), 0.6F, "hex_vessel"));
-        e.registerEntityRenderer(ModRegistries.TOLLING_RAVAGER.get(), ctx -> new Simple<Fiends.TollingRavager, RavagerModel>(ctx, new RavagerModel(ctx.bakeLayer(ModelLayers.RAVAGER)), 1.2F, "tolling_ravager"));
+        registerRavager(e);
     }
 }

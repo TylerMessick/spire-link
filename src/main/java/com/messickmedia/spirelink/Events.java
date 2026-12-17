@@ -525,6 +525,7 @@ public final class Events {
                         }
                         SpireLink.LOG.info("SPIRELINK SELFTEST enemies spawned={}", spawned);
                         SpireLink.LOG.info("SPIRELINK SELFTEST OK");
+                        server.halt(false);   // done: stop instead of idling until CI's timeout
                         stage = -1;
                     }
                 }

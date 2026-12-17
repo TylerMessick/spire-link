@@ -27,10 +27,27 @@ public final class Hud {
     private static final int CYAN = 0xFF8FE3FF, PANEL = 0xB8101620, PANEL_EDGE = 0xFF2B3A52;
     private static final String[] SKILL_KEYS = {"R", "G", "V"};
 
+    /** Virtual screen size the HUD lays out in; smaller screens are drawn scaled down so nothing overlaps or clips. */
+    static int W, H;
+
     public static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;
         float pt = delta.getGameTimeDeltaPartialTick(false);
+        float sc = Math.min(1F, Math.min(g.guiWidth() / 560F, g.guiHeight() / 300F));
+        sc = Math.max(0.55F, sc);
+        W = Math.round(g.guiWidth() / sc);
+        H = Math.round(g.guiHeight() / sc);
+        g.pose().pushPose();
+        g.pose().scale(sc, sc, 1);
+        try {
+            draw(g, mc, pt);
+        } finally {
+            g.pose().popPose();
+        }
+    }
+
+    private static void draw(GuiGraphics g, Minecraft mc, float pt) {
         Net.Hud h = ClientState.hud;
         boolean spire = ClientState.inSpire();
         if (h != null && (spire || h.linked())) {
@@ -46,7 +63,7 @@ public final class Hud {
         transitions(g, mc, pt);
         if (h != null && h.shattered() && mc.player.isSpectator()) {
             Component s = Component.translatable("hud.spirelink.shattered");
-            g.drawCenteredString(mc.font, s, g.guiWidth() / 2, g.guiHeight() / 2 - 40, 0x99FF8080);
+            g.drawCenteredString(mc.font, s, W / 2, H / 2 - 40, 0x99FF8080);
         }
     }
 
@@ -161,7 +178,7 @@ public final class Hud {
         if (h.floor() < 1) return;
         Theme t = Theme.of(h.floor());
         Component s = Component.translatable("hud.spirelink.floor_tag", h.floor(), Component.translatable("theme.spirelink." + t.id()), zoneName(h.zone()));
-        int w = mc.font.width(s) + 20, x = g.guiWidth() - w - 10, y = 8;
+        int w = mc.font.width(s) + 20, x = W - w - 10, y = ClientState.boss != null && W < 900 ? 70 : 8;
         slant(g, x, y - 2, w, 13, 4, PANEL);
         g.fill(x + 3, y + 9, x + w - 2, y + 10, 0xFF000000 | t.color());
         g.drawString(mc.font, s, x + 10, y + 1, h.zone() == Floors.TOWN ? 0xFF9FF0C0 : 0xFFE6EEF8, true);
@@ -174,7 +191,7 @@ public final class Hud {
         int alpha = Math.round(255 * Mth.clamp(a, 0, 1));
         if (alpha < 6) return;
         Theme th = Theme.of(h.floor());
-        int cx = g.guiWidth() / 2, y = g.guiHeight() / 4;
+        int cx = W / 2, y = H / 4;
         float slide = (1 - Mth.clamp(t / 12, 0, 1)) * 30;
         Component title = Component.translatable("hud.spirelink.banner_floor", h.floor(), Component.translatable("theme.spirelink." + th.id()));
         Component sub = zoneName(h.zone()).copy().append(h.zone() == Floors.TOWN ? Component.translatable("hud.spirelink.safe") : Component.empty());
@@ -199,7 +216,9 @@ public final class Hud {
         if (b == null || ClientState.now() - ClientState.bossSeen > 60) return;
         Entity e = mc.level == null ? null : mc.level.getEntity(b.entityId());
         Component name = e != null ? e.getDisplayName() : Component.translatable("entity.spirelink.kaos");
-        int w = Math.min(320, g.guiWidth() - 120), x = g.guiWidth() / 2 - w / 2, y = 30;
+        int w = Math.min(320, W - 2 * 215), y = 30;
+        if (w < 200) { w = Math.min(320, W - 40); y = 76; } // not enough room beside the link plate: sit under it
+        int x = W / 2 - w / 2;
         float pct = Mth.clamp(b.hp() / Math.max(1, b.max()), 0, 1);
         // four stacks: the current one fills the bar, the rest wait as pips
         int stacks = 4;
@@ -223,8 +242,8 @@ public final class Hud {
         if (!b.warning().isEmpty() && (ClientState.now() / 4) % 3 != 0) {
             Component w2 = Component.translatable(b.warning());
             int ww = mc.font.width(w2);
-            slant(g, g.guiWidth() / 2 - ww / 2 - 8, y + 18, ww + 16, 12, 4, 0xC0601018);
-            g.drawString(mc.font, w2, g.guiWidth() / 2 - ww / 2, y + 20, 0xFFFF6070, true);
+            slant(g, W / 2 - ww / 2 - 8, y + 18, ww + 16, 12, 4, 0xC0601018);
+            g.drawString(mc.font, w2, W / 2 - ww / 2, y + 20, 0xFFFF6070, true);
         }
     }
 
@@ -234,7 +253,8 @@ public final class Hud {
         if (h.weaponClass().isEmpty()) return;
         WeaponClass wc = WeaponClass.byId(h.weaponClass());
         int color = wc == null ? 0xFF8FE3FF : 0xFF000000 | wc.color;
-        int x = g.guiWidth() / 2 - 91 - 3 * 50 - 12, y = g.guiHeight() - 26;
+        int x = Math.max(6, W / 2 - 91 - 3 * 50 - 12), y = H - 26;
+        if (x + 150 > W / 2 - 91) y = H - 50; // narrow screen: lift the chips above the hotbar
         for (int i = 0; i < 3; i++) {
             String id = h.slots()[i];
             int cx = x + i * 50;
@@ -266,7 +286,7 @@ public final class Hud {
     // ------------------------------------------------------------------ link transitions
 
     private static void transitions(GuiGraphics g, Minecraft mc, float pt) {
-        int W = g.guiWidth(), H = g.guiHeight();
+        int W = W, H = H;
         float lt = ClientState.now() - ClientState.loadingSeen + pt;
         if (lt < 12) {
             g.fill(0, 0, W, H, 0xF0060A12);

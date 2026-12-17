@@ -325,7 +325,29 @@ def skyreach_spear():
     return w, {"len": 44, "grip": -1}
 
 
+def wayfarer_blade():
+    """The starter sword: clean steel with a cyan link-line down the fuller and a small visor-blue gem."""
+    w = W()
+    w.c(0, -6, 3, 2, 3, "steel_dark")
+    w.c(0, -5.5, 1, 1, 1, "gem_blue", "gem", cz=-1.6)
+    w.c(0, -4, 2, 7, 2, "wrap_blue")
+    for y in (-2, 1):
+        w.c(0, y, 2.4, 0.6, 2.4, "steel_light")
+    w.c(0, 3, 8, 1.5, 2, "steel")
+    for s in (-1, 1):
+        w.box(s * 4 - 0.5, 3.5, -0.5, 1, 1.5, 1, "steel_light")      # upturned tips
+    w.c(0, 3.4, 1, 1, 1, "gem_blue", "gem", cz=-1.1)
+    w.c(0, 4.5, 3, 16, 1, "steel_light")
+    w.c(0, 5, 1, 14, 1.1, "steel_dark")
+    w.c(0, 5.5, 0.4, 13, 1.15, "g_ice", "glow")
+    for s in (-1, 1):
+        w.box(s * 1.5 - (1 if s > 0 else 0) + (0.5 if s > 0 else 0) - 0.5 + (0 if s > 0 else 0.5), 4.5, -0.5, 0.5, 16, 1.02, "edge")
+    tip(w, 20.5, 3, "steel_light")
+    return w, {"len": 29}
+
+
 DESIGNS = {
+    "wayfarer_blade": (wayfarer_blade, "sword"),
     "novice_blade": (novice_blade, "sword"),
     "frostline_sword": (frostline_sword, "sword"),
     "umbral_longsword": (umbral_longsword, "longsword"),

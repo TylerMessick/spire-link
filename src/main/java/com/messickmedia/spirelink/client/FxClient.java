@@ -211,91 +211,140 @@ public final class FxClient {
         return new Vec3(-Mth.sin(y), 0, Mth.cos(y));
     }
 
+    /** A glowing cube: the building block of every Spire effect, so skills read as Minecraft, not as smooth ribbons. */
+    static void cube(VertexConsumer vc, Matrix4f m, double cx, double cy, double cz, float half, float yaw, float tilt, float[] col, float a) {
+        if (a <= 0.01F || half <= 0.001F) return;
+        float cyw = Mth.cos(yaw), syw = Mth.sin(yaw), ct = Mth.cos(tilt), st = Mth.sin(tilt);
+        double[][] p = new double[8][3];
+        for (int i = 0; i < 8; i++) {
+            float x = (i & 1) == 0 ? -half : half, y = (i & 2) == 0 ? -half : half, z = (i & 4) == 0 ? -half : half;
+            float y2 = y * ct - z * st, z2 = y * st + z * ct;          // tumble
+            float x3 = x * cyw - z2 * syw, z3 = x * syw + z2 * cyw;     // turn
+            p[i][0] = cx + x3; p[i][1] = cy + y2; p[i][2] = cz + z3;
+        }
+        int[][] faces = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+        float[] shade = {0.75F, 0.75F, 0.55F, 1.0F, 0.85F, 0.85F};
+        for (int f = 0; f < 6; f++) {
+            float k = shade[f];
+            float[] c2 = {col[0] * k, col[1] * k, col[2] * k};
+            for (int v : faces[f]) v(vc, m, p[v][0], p[v][1], p[v][2], c2, a);
+        }
+    }
+
     private static void drawEffect(VertexConsumer vc, Matrix4f m, E e, float pt) {
         float t = (e.age + pt) / e.life;
         float[] f = e.f;
         float[] col = rgb(e.color), white = {1, 1, 1};
+        float time = e.age + pt;
         switch (e.kind) {
             case Fx.SLASH -> {
+                // a crescent of cubes swept along the arc: big cubes mid-swing, small at the ends, white cores
                 Vec3 c = new Vec3(f[0], f[1], f[2]);
                 Vec3 fwd = yawDir(f[3]);
                 Vec3 right = new Vec3(-fwd.z, 0, fwd.x);
                 float roll = f[5] * Mth.DEG_TO_RAD;
                 Vec3 side = right.scale(Mth.cos(roll)).add(0, Mth.sin(roll), 0);
                 float rad = f[6], arc = f[7] * Mth.DEG_TO_RAD;
-                float sweep = Mth.clamp(t / 0.35F, 0, 1);
-                float fade = t < 0.35F ? 1 : 1 - (t - 0.35F) / 0.65F;
-                int n = 28;
-                for (int layer = 0; layer < 2; layer++) {
-                    float inner = layer == 0 ? 0.62F : 0.86F, outer = layer == 0 ? 1.0F : 0.97F;
-                    float[] lc = layer == 0 ? col : white;
-                    float la = layer == 0 ? 0.85F : 0.9F;
-                    for (int i = 0; i < n; i++) {
-                        float u0 = i / (float) n, u1 = (i + 1) / (float) n;
-                        if (u0 > sweep) break;
-                        float th0 = -arc / 2 + arc * u0, th1 = -arc / 2 + arc * u1;
-                        float taper0 = Mth.sin(u0 * Mth.PI), taper1 = Mth.sin(u1 * Mth.PI);
-                        // the leading edge is brightest, the tail fades
-                        float head0 = 1 - Mth.clamp((sweep - u0) * 1.6F, 0, 0.75F), head1 = 1 - Mth.clamp((sweep - u1) * 1.6F, 0, 0.75F);
-                        Vec3 d0 = fwd.scale(Mth.cos(th0)).add(side.scale(Mth.sin(th0)));
-                        Vec3 d1 = fwd.scale(Mth.cos(th1)).add(side.scale(Mth.sin(th1)));
-                        float w0 = (outer - inner) * taper0, w1 = (outer - inner) * taper1;
-                        Vec3 a0 = c.add(d0.scale(rad * (outer - w0))), b0 = c.add(d0.scale(rad * outer));
-                        Vec3 a1 = c.add(d1.scale(rad * (outer - w1))), b1 = c.add(d1.scale(rad * outer));
-                        float al0 = la * fade * head0, al1 = la * fade * head1;
-                        quad(vc, m, a0, b0, b1, a1, lc, al0 * 0.4F, al0, al1, al1 * 0.4F);
+                float sweep = Mth.clamp(t / 0.3F, 0, 1);
+                float fade = t < 0.3F ? 1 : 1 - (t - 0.3F) / 0.7F;
+                int n = Math.max(8, Math.round(arc * rad * 2.6F));
+                float yaw = f[3] * Mth.DEG_TO_RAD;
+                for (int i = 0; i <= n; i++) {
+                    float u = i / (float) n;
+                    if (u > sweep) break;
+                    float th = -arc / 2 + arc * u;
+                    Vec3 d = fwd.scale(Mth.cos(th)).add(side.scale(Mth.sin(th)));
+                    float taper = 0.35F + 0.65F * Mth.sin(u * Mth.PI);
+                    float head = 1 - Mth.clamp((sweep - u) * 1.4F, 0, 0.7F);
+                    float size = 0.13F * taper * (0.6F + rad * 0.12F);
+                    Vec3 p = c.add(d.scale(rad));
+                    cube(vc, m, p.x, p.y, p.z, size, yaw + th, time * 0.15F + i, col, 0.9F * fade * head);
+                    Vec3 q = c.add(d.scale(rad * 0.9));
+                    cube(vc, m, q.x, q.y, q.z, size * 0.55F, yaw + th, 0, white, fade * head);
+                    if (i % 2 == 0) {
+                        Vec3 r = c.add(d.scale(rad * 0.78));
+                        cube(vc, m, r.x, r.y, r.z, size * 0.45F, yaw + th, time * 0.2F, col, 0.5F * fade * head);
                     }
                 }
             }
             case Fx.THRUST -> {
+                // a spear of cubes: thick at the hilt end, a bright block at the tip, a cube ring where it lands
                 Vec3 a = new Vec3(f[0], f[1], f[2]), b = new Vec3(f[3], f[4], f[5]);
-                float ext = Mth.clamp(t / 0.25F, 0, 1), fade = t < 0.25F ? 1 : 1 - (t - 0.25F) / 0.75F;
-                Vec3 tip = a.add(b.subtract(a).scale(ext));
-                Vec3 d = b.subtract(a).normalize();
-                Vec3 s1 = d.cross(new Vec3(0, 1, 0));
-                if (s1.lengthSqr() < 1e-4) s1 = new Vec3(1, 0, 0);
-                s1 = s1.normalize();
-                Vec3 s2 = d.cross(s1).normalize();
-                float w = f[6];
-                for (Vec3 s : new Vec3[]{s1, s2}) {
-                    Vec3 mid = a.add(tip.subtract(a).scale(0.25));
-                    quad(vc, m, a, mid.add(s.scale(w)), tip, mid.subtract(s.scale(w)), col, 0, 0.9F * fade, fade, 0.9F * fade);
-                    quad(vc, m, a, mid.add(s.scale(w * 0.35)), tip, mid.subtract(s.scale(w * 0.35)), white, 0, fade, fade, fade);
+                float ext = Mth.clamp(t / 0.22F, 0, 1), fade = t < 0.22F ? 1 : 1 - (t - 0.22F) / 0.78F;
+                Vec3 d = b.subtract(a);
+                double len = d.length();
+                int n = Math.max(4, (int) Math.round(len * 3.2));
+                float yaw = (float) Math.atan2(-d.x, d.z);
+                for (int i = 0; i <= n; i++) {
+                    float u = i / (float) n;
+                    if (u > ext) break;
+                    Vec3 p = a.add(d.scale(u));
+                    float w = f[6] * (0.55F + 0.6F * (1 - u)) * 0.55F;
+                    cube(vc, m, p.x, p.y, p.z, w, yaw, 0, col, 0.7F * fade);
+                    if (i % 2 == 0) cube(vc, m, p.x, p.y, p.z, w * 0.38F, yaw, 0, white, 0.6F * fade);
                 }
-                ring(vc, m, tip, s1, s2, w * (1.2F + 2.2F * t), w * 0.25F, col, fade * 0.9F);
+                if (ext >= 1) {
+                    cube(vc, m, b.x, b.y, b.z, f[6] * 0.7F, yaw, time * 0.3F, white, fade);
+                    int k = 8;
+                    float r = f[6] * (1.5F + 3 * t);
+                    for (int i = 0; i < k; i++) {
+                        float an = i * Mth.TWO_PI / k + time * 0.1F;
+                        Vec3 s1 = new Vec3(Mth.cos(yaw), 0, Mth.sin(yaw));
+                        Vec3 p = b.add(s1.scale(Mth.cos(an) * r)).add(0, Mth.sin(an) * r, 0);
+                        cube(vc, m, p.x, p.y, p.z, 0.05F, yaw, time * 0.2F, col, 0.8F * fade);
+                    }
+                }
             }
             case Fx.RING -> {
+                // a shockwave of cubes skidding outward along the ground
                 Vec3 c = new Vec3(f[0], f[1], f[2]);
                 float r = f[3] * (1 - (1 - t) * (1 - t) * (1 - t));
                 float fade = 1 - t;
-                ring(vc, m, c, new Vec3(1, 0, 0), new Vec3(0, 0, 1), r, 0.35F + 0.2F * (1 - t), col, fade);
-                ring(vc, m, c.add(0, 0.02, 0), new Vec3(1, 0, 0), new Vec3(0, 0, 1), r * 0.96F, 0.08F, white, fade);
-                // a short shimmering wall on the wave front
-                int n = 32;
+                int n = Math.max(12, Math.round(r * 9));
                 for (int i = 0; i < n; i++) {
-                    float a0 = i * Mth.TWO_PI / n, a1 = (i + 1) * Mth.TWO_PI / n;
-                    Vec3 p0 = c.add(Mth.cos(a0) * r, 0, Mth.sin(a0) * r), p1 = c.add(Mth.cos(a1) * r, 0, Mth.sin(a1) * r);
-                    quad(vc, m, p0, p1, p1.add(0, 0.6 * fade, 0), p0.add(0, 0.6 * fade, 0), col, 0.5F * fade, 0.5F * fade, 0, 0);
+                    float an = i * Mth.TWO_PI / n;
+                    double x = c.x + Mth.cos(an) * r, z = c.z + Mth.sin(an) * r;
+                    float hop = 0.12F + 0.2F * Mth.abs(Mth.sin(an * 3 + time * 0.4F)) * fade;
+                    cube(vc, m, x, c.y + hop, z, 0.1F + 0.06F * fade, an, 0, col, 0.85F * fade);
+                    if (i % 3 == 0) cube(vc, m, x, c.y + hop + 0.25, z, 0.05F, an, time * 0.3F, white, fade);
                 }
             }
             case Fx.PILLAR -> {
+                // a column of stacked light cubes that rises, then thins out
                 Vec3 c = new Vec3(f[0], f[1], f[2]);
                 float r = f[3], h = f[4];
                 float in = Mth.clamp(t / 0.15F, 0, 1), fade = t < 0.15F ? in : 1 - (t - 0.15F) / 0.85F;
-                float hh = h * (0.4F + 0.6F * in);
-                cylinder(vc, m, c, r * (1 + 0.3F * t), hh, col, 0.55F * fade);
-                cylinder(vc, m, c, r * 0.35F, hh * 1.1F, white, 0.8F * fade);
+                float top = h * (0.35F + 0.65F * in);
+                float cs = Math.max(0.12F, r * 0.45F);
+                int layers = Math.max(2, Math.round(top / (cs * 2.1F)));
+                int around = Math.max(4, Math.round(r * 8));
+                for (int L = 0; L < layers; L++) {
+                    float y = L * top / layers;
+                    float la = fade * (1 - (float) L / layers);
+                    float spin = time * 0.06F + L * 0.4F;
+                    for (int i = 0; i < around; i++) {
+                        if ((i + L) % 2 == 1) continue;
+                        float an = spin + i * Mth.TWO_PI / around;
+                        cube(vc, m, c.x + Mth.cos(an) * r, c.y + y, c.z + Mth.sin(an) * r, cs * 0.38F, an, 0, col, 0.55F * la);
+                    }
+                    if (L % 2 == 0) cube(vc, m, c.x, c.y + y, c.z, cs * 0.3F, spin, 0, white, 0.5F * la);
+                }
             }
             case Fx.AFTERIMAGE -> {
+                // the body's path, as fading block silhouettes
                 Vec3 a = new Vec3(f[0], f[1], f[2]), b = new Vec3(f[3], f[4], f[5]);
                 float fade = 1 - t;
-                int n = 10;
-                for (int i = 0; i < n; i++) {
-                    float u0 = i / (float) n, u1 = (i + 1) / (float) n;
-                    Vec3 p0 = a.add(b.subtract(a).scale(u0)), p1 = a.add(b.subtract(a).scale(u1));
-                    float h0 = 0.95F * u0, h1 = 0.95F * u1;
-                    quad(vc, m, p0.add(0, -h0, 0), p1.add(0, -h1, 0), p1.add(0, h1, 0), p0.add(0, h0, 0), col, u0 * 0.5F * fade, u1 * 0.5F * fade, u1 * 0.5F * fade, u0 * 0.5F * fade);
-                    quad(vc, m, p0.add(0, -h0 * 0.2, 0), p1.add(0, -h1 * 0.2, 0), p1.add(0, h1 * 0.2, 0), p0.add(0, h0 * 0.2, 0), white, u0 * fade, u1 * fade, u1 * fade, u0 * fade);
+                Vec3 d = b.subtract(a);
+                float yaw = (float) Math.atan2(-d.x, d.z);
+                int n = Math.max(3, (int) Math.round(d.length() * 1.4));
+                for (int i = 0; i <= n; i++) {
+                    float u = i / (float) n;
+                    Vec3 p = a.add(d.scale(u));
+                    float al = fade * (0.15F + 0.6F * u);
+                    cube(vc, m, p.x, p.y + 0.35, p.z, 0.22F, yaw, 0, col, al * 0.6F);   // torso
+                    cube(vc, m, p.x, p.y + 0.85, p.z, 0.18F, yaw, 0, col, al * 0.6F);   // head
+                    cube(vc, m, p.x, p.y - 0.4, p.z, 0.16F, yaw, 0, col, al * 0.4F);    // legs
+                    cube(vc, m, p.x, p.y + 0.35, p.z, 0.08F, yaw, 0, white, al);
                 }
             }
             default -> { }
@@ -325,14 +374,8 @@ public final class FxClient {
         float t = (s.age + pt) / s.life;
         float a = t < 0.6F ? 1 : 1 - (t - 0.6F) / 0.4F;
         double x = s.x + s.vx * pt, y = s.y + s.vy * pt, z = s.z + s.vz * pt;
-        // a spinning diamond facing the camera
-        org.joml.Vector3f l = cam.getLeftVector(), u = cam.getUpVector();
-        float rot = s.rot + s.spin * pt, sz = s.size * (1 - t * 0.4F);
-        float cr = Mth.cos(rot), sr = Mth.sin(rot);
-        Vec3 L = new Vec3(l.x(), l.y(), l.z()), U = new Vec3(u.x(), u.y(), u.z());
-        Vec3 ax = L.scale(cr).add(U.scale(sr)).scale(sz), ay = U.scale(cr).subtract(L.scale(sr)).scale(sz * 1.6);
-        Vec3 c = new Vec3(x, y, z);
-        quad(vc, m, c.add(ay), c.add(ax), c.subtract(ay), c.subtract(ax), s.c, a, a, a, a);
+        float rot = s.rot + s.spin * pt;
+        cube(vc, m, x, y, z, s.size * (1 - t * 0.35F), rot, rot * 0.7F, s.c, a);
     }
 
     private static void telegraph(VertexConsumer vc, Matrix4f m, E e, float pt) {

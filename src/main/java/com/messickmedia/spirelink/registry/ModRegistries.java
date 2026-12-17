@@ -31,6 +31,7 @@ public final class ModRegistries {
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, SpireLink.MODID);
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, SpireLink.MODID);
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(SpireLink.MODID);
+    public static final DeferredRegister<net.minecraft.world.item.ArmorMaterial> ARMOR = DeferredRegister.create(Registries.ARMOR_MATERIAL, SpireLink.MODID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, SpireLink.MODID);
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Linker>> LINKER =
@@ -43,6 +44,33 @@ public final class ModRegistries {
     public static final DeferredHolder<EntityType<?>, EntityType<com.messickmedia.spirelink.entity.Rhazul>> RHAZUL = ENTITIES.register("rhazul",
             () -> EntityType.Builder.<com.messickmedia.spirelink.entity.Rhazul>of(com.messickmedia.spirelink.entity.Rhazul::new, MobCategory.MONSTER).sized(3.2F, 3.6F).eyeHeight(2.8F)
                     .clientTrackingRange(12).fireImmune().build("rhazul"));
+
+    /** Linkweave: the starter set every new player links in with. Better than iron, with a little toughness. */
+    public static final DeferredHolder<net.minecraft.world.item.ArmorMaterial, net.minecraft.world.item.ArmorMaterial> LINKWEAVE = ARMOR.register("linkweave",
+            () -> new net.minecraft.world.item.ArmorMaterial(
+                    net.minecraft.Util.make(new java.util.EnumMap<>(net.minecraft.world.item.ArmorItem.Type.class), m -> {
+                        m.put(net.minecraft.world.item.ArmorItem.Type.HELMET, 3);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.CHESTPLATE, 7);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.LEGGINGS, 6);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.BOOTS, 3);
+                        m.put(net.minecraft.world.item.ArmorItem.Type.BODY, 7);
+                    }),
+                    14, net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_CHAIN,
+                    () -> net.minecraft.world.item.crafting.Ingredient.of(net.minecraft.world.item.Items.AMETHYST_SHARD),
+                    java.util.List.of(new net.minecraft.world.item.ArmorMaterial.Layer(SpireLink.id("linkweave"))),
+                    1.5F, 0.05F));
+
+    private static DeferredItem<Item> armor(String id, net.minecraft.world.item.ArmorItem.Type type) {
+        return ITEMS.register(id, () -> new com.messickmedia.spirelink.item.LinkweaveArmor(LINKWEAVE, type,
+                new Item.Properties().durability(type.getDurability(22))));
+    }
+
+    public static final DeferredItem<Item> LINKWEAVE_CIRCLET = armor("linkweave_circlet", net.minecraft.world.item.ArmorItem.Type.HELMET);
+    public static final DeferredItem<Item> LINKWEAVE_COAT = armor("linkweave_coat", net.minecraft.world.item.ArmorItem.Type.CHESTPLATE);
+    public static final DeferredItem<Item> LINKWEAVE_GREAVES = armor("linkweave_greaves", net.minecraft.world.item.ArmorItem.Type.LEGGINGS);
+    public static final DeferredItem<Item> LINKWEAVE_BOOTS = armor("linkweave_boots", net.minecraft.world.item.ArmorItem.Type.BOOTS);
+    public static final DeferredItem<Item> WAYFARER_BLADE = ITEMS.register("wayfarer_blade", () -> new SpireWeapon(new WeaponSpec("wayfarer_blade",
+            com.messickmedia.spirelink.combat.WeaponClass.ONE_HANDED, 7, -2.4F, 1, 1600)));
 
     public static final DeferredItem<Item> LINK_VISOR = ITEMS.register("link_visor", LinkVisorItem::new);
     public static final DeferredItem<Item> MEND_CRYSTAL = ITEMS.register("mend_crystal", () -> new CrystalItem(CrystalItem.Kind.MEND));
@@ -67,6 +95,7 @@ public final class ModRegistries {
 
     public static void register(IEventBus bus) {
         ATTACHMENTS.register(bus);
+        ARMOR.register(bus);
         ENTITIES.register(bus);
         ITEMS.register(bus);
         TABS.register(bus);

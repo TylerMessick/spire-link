@@ -66,11 +66,34 @@ public final class Events {
         Linker d = Spire.data(p);
         d.resetLive();
         Progress.applyStats(p);
+        starterKit(p);
         if (d.shattered && Config.permadeath()) {
             if (Config.kick()) { p.connection.disconnect(Component.translatable("message.spirelink.shattered_kick")); return; }
             p.setGameMode(GameType.SPECTATOR);
         }
         Net.sync(p);
+    }
+
+    /** Everyone's first join: a Link Visor, the Linkweave set (worn), a Wayfarer Blade and a few crystals. Once per player. */
+    private static void starterKit(ServerPlayer p) {
+        var tag = p.getPersistentData();
+        if (tag.getBoolean("spirelink_starter")) return;
+        tag.putBoolean("spirelink_starter", true);
+        var inv = p.getInventory();
+        net.minecraft.world.entity.EquipmentSlot[] slots = {net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+        net.minecraft.world.item.Item[] armour = {ModRegistries.LINKWEAVE_CIRCLET.get(), ModRegistries.LINKWEAVE_COAT.get(),
+                ModRegistries.LINKWEAVE_GREAVES.get(), ModRegistries.LINKWEAVE_BOOTS.get()};
+        for (int i = 0; i < 4; i++) {
+            net.minecraft.world.item.ItemStack piece = new net.minecraft.world.item.ItemStack(armour[i]);
+            if (p.getItemBySlot(slots[i]).isEmpty()) p.setItemSlot(slots[i], piece);
+            else inv.placeItemBackInInventory(piece);
+        }
+        inv.placeItemBackInInventory(new net.minecraft.world.item.ItemStack(ModRegistries.WAYFARER_BLADE.get()));
+        inv.placeItemBackInInventory(new net.minecraft.world.item.ItemStack(ModRegistries.LINK_VISOR.get()));
+        inv.placeItemBackInInventory(new net.minecraft.world.item.ItemStack(ModRegistries.MEND_CRYSTAL.get(), 3));
+        inv.placeItemBackInInventory(new net.minecraft.world.item.ItemStack(ModRegistries.RECALL_CRYSTAL.get(), 2));
+        p.sendSystemMessage(Component.translatable("message.spirelink.starter").withStyle(ChatFormatting.AQUA));
     }
 
     @SubscribeEvent

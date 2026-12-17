@@ -152,5 +152,13 @@
  "skill.spirelink.shadow_weave": "Shadow Weave",
  "skill.spirelink.pierce_line": "Pierce Line",
  "skill.spirelink.skyhook_vault": "Skyhook Vault",
- "skill.spirelink.hundred_rain": "Hundred Rain"
+ "skill.spirelink.hundred_rain": "Hundred Rain",
+ "item.spirelink.linkweave_circlet": "Linkweave Circlet",
+ "item.spirelink.linkweave_coat": "Linkweave Coat",
+ "item.spirelink.linkweave_greaves": "Linkweave Greaves",
+ "item.spirelink.linkweave_boots": "Linkweave Boots",
+ "item.spirelink.linkweave.set": "Full set: Speed I, and Regeneration I after 10 s without being hit",
+ "item.spirelink.wayfarer_blade": "Wayfarer Blade",
+ "item.spirelink.wayfarer_blade.lore": "Issued to every new link. Better than it looks.",
+ "message.spirelink.starter": "Starter kit received: Linkweave set, Wayfarer Blade, Link Visor and crystals. Use the visor to link in."
 }

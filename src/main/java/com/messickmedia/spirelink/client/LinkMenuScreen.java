@@ -32,6 +32,16 @@ public class LinkMenuScreen extends Screen {
     private EditBox invite;
     private boolean confirmUnlink;
     private final boolean thirdPerson;
+    /** The menu lays out on a virtual canvas (VW x VH) drawn at scale s, so it always fits the window. */
+    private float s = 1;
+    private int VW, VH;
+
+    private void fit() {
+        s = Math.min(1F, Math.min((width - 12) / 300F, (height - 12) / 210F));
+        s = Math.max(0.4F, s);
+        VW = Math.round(width / s);
+        VH = Math.round(height / s);
+    }
 
     public LinkMenuScreen(boolean thirdPerson) {
         super(Component.translatable("menu.spirelink.title"));
@@ -40,6 +50,7 @@ public class LinkMenuScreen extends Screen {
 
     @Override
     protected void init() {
+        fit();
         opened = ClientState.now();
         invite = new EditBox(font, panelX() + 12, panelY() + 128, 120, 16, Component.translatable("menu.spirelink.invite_hint"));
         invite.setMaxLength(16);
@@ -55,9 +66,13 @@ public class LinkMenuScreen extends Screen {
         g.fillGradient(0, 0, width, height, 0x20000814, 0x60000814);
     }
 
-    private int tabsX() { return thirdPerson ? width / 2 + 34 : width / 2 - 150; }
+    private int tabsX() {
+        // third person: beside your character if there is room, otherwise centred
+        int beside = VW / 2 + 34;
+        return thirdPerson && beside + 34 + PW + 8 <= VW ? beside : VW / 2 - 140;
+    }
     private int panelX() { return tabsX() + 34; }
-    private int panelY() { return height / 2 - 92; }
+    private int panelY() { return Math.max(8, VH / 2 - 92); }
     private static final int PW = 220, PH = 184;
 
     private float anim(float pt, float delay, float len) {
@@ -72,8 +87,16 @@ public class LinkMenuScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float pt) {
-        renderBackground(g, mx, my, pt);
+    public void render(GuiGraphics g, int rmx, int rmy, float pt) {
+        renderBackground(g, rmx, rmy, pt);
+        int mx = Math.round(rmx / s), my = Math.round(rmy / s);
+        g.pose().pushPose();
+        g.pose().scale(s, s, 1);
+        draw(g, mx, my, pt);
+        g.pose().popPose();
+    }
+
+    private void draw(GuiGraphics g, int mx, int my, float pt) {
         Net.Hud h = ClientState.hud;
         int tx = tabsX(), ty = panelY() + 8;
         // round tabs drop in one after another
@@ -110,7 +133,7 @@ public class LinkMenuScreen extends Screen {
             g.disableScissor();
         }
         invite.setVisible(tab == 2 && open >= 1);
-        super.render(g, mx, my, pt);
+        for (var r : renderables) r.render(g, mx, my, pt);
     }
 
     private void line(GuiGraphics g, int y, Component label, Component value) {
@@ -223,7 +246,8 @@ public class LinkMenuScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
+    public boolean mouseClicked(double rmx, double rmy, int button) {
+        double mx = rmx / s, my = rmy / s;
         int tx = tabsX(), ty = panelY() + 8;
         for (int i = 0; i < TABS.length; i++) {
             if (Math.hypot(mx - tx, my - (ty + i * 30)) <= 13) {
@@ -281,6 +305,19 @@ public class LinkMenuScreen extends Screen {
             default -> { }
         }
         return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) { return super.mouseReleased(mx / s, my / s, button); }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) { return super.mouseDragged(mx / s, my / s, button, dx / s, dy / s); }
+
+    @Override
+    public void resize(net.minecraft.client.Minecraft mc, int w, int h) {
+        String keep = invite == null ? "" : invite.getValue();
+        super.resize(mc, w, h);
+        invite.setValue(keep);
     }
 
     @Override
